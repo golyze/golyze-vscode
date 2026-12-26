@@ -1,6 +1,6 @@
 name: Marketplace
 
-# Publishes the file of the latest GitHub release on the Marketplace when that
+# Publishes the file of the newest GitHub release on the Marketplace when that
 # has an older version. It builds nothing: it takes only a file that
 # publish.yaml has signed on main.
 on:
@@ -19,10 +19,11 @@ on:
 
 permissions: {}
 
-# A pull request from a fork's main branch gets here too. It has a group of its
-# own, so that it cannot take the place of a waiting publication.
+# CI that failed and a pull request from a fork's main branch get here too. They
+# have groups of their own, so that they cannot take the place of a waiting
+# publication.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.workflow_run.event || 'push' }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.event || 'push' }}-${{ github.event.workflow_run.conclusion || 'success' }}
 
 jobs:
   check:
@@ -33,30 +34,33 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.compare.outputs.tag }}
+      behind: ${{ steps.compare.outputs.behind }}
     steps:
       - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' | sort -V | tail -n 1)
           # filterType 7 is the ID of an extension, and the flags ask for its
           # newest version only.
           published=$(curl -fsS --retry 3 --max-time 30 https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
             -H 'Accept: application/json;api-version=7.2-preview.1' -H 'Content-Type: application/json' \
             -d '{"filters":[{"criteria":[{"filterType":7,"value":"golyze.golyze"}]}],"flags":513}' |
             jq -er '.results[0].extensions | arrays | if length == 0 then "none" else .[0].versions[0].version | strings end')
-          echo "latest release: $tag, Marketplace: $published"
+          echo "newest release: $tag, Marketplace: $published"
           # v0.0.1 was only for trying the release itself.
-          if [ "$tag" = v0.0.1 ] || [ "v$published" = "$tag" ]; then exit 0; fi
+          if [ "$tag" = v0.0.1 ]; then exit 0; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "v$published" = "$tag" ]; then exit 0; fi
           if [ "$published" != none ] && [ "$(printf '%s\n' "v$published" "$tag" | sort -V | tail -n 1)" != "$tag" ]; then
-            echo "::error::The Marketplace has $published, which is newer than the latest release $tag."
+            echo "::error::The Marketplace has $published, which is newer than the newest release $tag."
             exit 1
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo behind=true >> "$GITHUB_OUTPUT"
 
   publish:
     needs: check
-    if: needs.check.outputs.tag
+    if: needs.check.outputs.behind
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
@@ -80,6 +84,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Running only this job again, after a newer version is out, would
+          # publish the older one after it.
+          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' | sort -V | tail -n 1)
+          if [ "$newest" != "$TAG" ]; then
+            echo "::error::$TAG is not the newest release, which is $newest. Run this workflow anew instead."
+            exit 1
+          fi
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern golyze.vsix
           gh attestation verify golyze.vsix --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yaml" \
@@ -95,9 +106,11 @@ jobs:
       - run: node node_modules/@vscode/vsce/vsce publish --oidc --skip-duplicate --packagePath golyze.vsix
 
   # The Marketplace checks a version before it serves it, and tells only the
-  # publisher when it refuses one.
+  # publisher when it refuses one. This runs for a version that is already there
+  # too, or a difference would be seen only once.
   served:
     needs: [check, publish]
+    if: ${{ !cancelled() && needs.check.outputs.tag && needs.check.result == 'success' && needs.publish.result != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
