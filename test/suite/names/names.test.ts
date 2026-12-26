@@ -12,9 +12,9 @@ const one = path.join(home, 'p1', 'api');
 const two = path.join(home, 'p2', 'api');
 const missing = path.join(files.dir, 'nowhere', 'golyze');
 
-function add(dir: string): void {
+function add(...dirs: string[]): void {
   const count = vscode.workspace.workspaceFolders?.length ?? 0;
-  assert.ok(vscode.workspace.updateWorkspaceFolders(count, 0, { uri: vscode.Uri.file(dir) }));
+  assert.ok(vscode.workspace.updateWorkspaceFolders(count, 0, ...dirs.map((dir) => ({ uri: vscode.Uri.file(dir) }))));
 }
 
 /** Checks for the messages, and forgets them. */
@@ -80,5 +80,41 @@ suite('folders with the same name', () => {
       `golyze did not start in ~/p2/api: ${problem}`,
     ]);
     await waitForServers(first, second);
+  });
+});
+
+suite('many folders added at once', () => {
+  // Four of these fit into the 1000 characters that VS Code shows of a message.
+  const many = ['a', 'b', 'c', 'd', 'e'].map((letter) => path.join(home, letter.repeat(200)));
+
+  function question(...dirs: string[]): string {
+    const paths = dirs.map((dir) => `~${dir.slice(home.length)}`).join(', ');
+    return `golyze can run code of ${paths}, such as ${dirs.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+  }
+
+  suiteSetup(async () => {
+    // Without the folders above, in which golyze cannot start, a restart only asks.
+    const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
+    assert.ok(vscode.workspace.updateWorkspaceFolders(2, 2));
+    await removed;
+  });
+
+  test('are asked about in questions that VS Code shows in full', async () => {
+    many.forEach((dir) => mkdirSync(dir, { recursive: true }));
+    const before = running();
+    answerNext('Start');
+    add(...many);
+    await told(question(...many.slice(0, 4)), question(many[4]));
+    await waitForServers(...before, ...many.slice(0, 4));
+    // The fifth still waits for an answer.
+    await vscode.commands.executeCommand('golyze.restartServer');
+    await told(question(many[4]));
+  });
+
+  test('are asked about alone when the path is too long for a question', async () => {
+    const long = path.join(home, ...Array<string>(5).fill('f'.repeat(190)));
+    const [before, after] = [path.join(home, 'g'), path.join(home, 'h')];
+    add(before, long, after);
+    await told(question(before), question(long), question(after));
   });
 });

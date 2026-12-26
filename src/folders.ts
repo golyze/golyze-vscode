@@ -9,6 +9,9 @@ const installation = 'https://github.com/golyze/golyze#installation';
 /** How long the message about one folder waits for the golyze of another. */
 const patience = 10_000;
 
+/** VS Code shows this many characters of a message, and cuts off the rest. */
+const longestMessage = 1_000;
+
 function foldersOnDisk(): vscode.WorkspaceFolder[] {
   return (vscode.workspace.workspaceFolders ?? []).filter(({ uri }) => uri.scheme === 'file');
 }
@@ -19,6 +22,28 @@ function keyOf(folder: vscode.WorkspaceFolder): string {
 
 function isGo(document: vscode.TextDocument): boolean {
   return document.languageId === 'go';
+}
+
+/** The question whether golyze may start in folders. */
+function questionAbout(folders: vscode.WorkspaceFolder[]): string {
+  // Not the name alone: VS Code keeps one of two notifications with the same
+  // text, and folders with the same name can be added one after the other.
+  const paths = folders.map(shortPathOf).join(', ');
+  return `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+}
+
+/** Splits folders into groups whose question is shown in full. A folder whose own question is too long is a group. */
+function groupsToAsk(folders: vscode.WorkspaceFolder[]): vscode.WorkspaceFolder[][] {
+  const groups: vscode.WorkspaceFolder[][] = [];
+  for (const folder of folders) {
+    const last = groups.at(-1);
+    if (last && questionAbout([...last, folder]).length <= longestMessage) {
+      last.push(folder);
+    } else {
+      groups.push([folder]);
+    }
+  }
+  return groups;
 }
 
 /**
@@ -105,17 +130,17 @@ export class FolderServers implements vscode.Disposable {
    * Asks whether golyze may start in added folders. When the user has told VS Code
    * that such a folder is not trusted, it is added all the same, and isTrusted
    * stays true until the extensions end, which a debug session can hold up.
+   * Many folders get several questions, each about the folders that it shows.
    */
   private async ask(folders: vscode.WorkspaceFolder[]): Promise<void> {
-    if (!this.running || folders.length === 0) {
-      return;
+    if (this.running) {
+      await Promise.all(groupsToAsk(folders).map((group) => this.askAbout(group)));
     }
-    // Not the name alone: VS Code keeps one of two notifications with the same
-    // text, and folders with the same name can be added one after the other.
-    const paths = folders.map(shortPathOf).join(', ');
-    const message = `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+  }
+
+  private async askAbout(folders: vscode.WorkspaceFolder[]): Promise<void> {
     const start = 'Start';
-    const answer = await vscode.window.showInformationMessage(message, start);
+    const answer = await vscode.window.showInformationMessage(questionAbout(folders), start);
     if (answer === start) {
       // The event of a removal comes later than the removal. A folder that was
       // added again meanwhile is another object, and has a question of its own.
