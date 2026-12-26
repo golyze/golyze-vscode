@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
@@ -86,6 +87,13 @@ export class FolderServer {
   }
 
   private async find(signal: AbortSignal, unusable: (reason: string) => void): Promise<string | undefined> {
+    const cwd = this.folder.uri.fsPath;
+    // A shared workspace file can name a repository that is not cloned. Node.js
+    // then reports the missing working directory as a missing golyze.
+    if (await isMissing(cwd)) {
+      this.log.info(`No server in ${cwd}: there is no such directory.`);
+      return undefined;
+    }
     try {
       return await findBinary(this.folder, signal);
     } catch (error) {
@@ -308,6 +316,16 @@ class Client extends LanguageClient {
       default:
         void vscode.window.showInformationMessage(message);
     }
+  }
+}
+
+/** Tells whether there is no directory. One that cannot be looked at counts as there. */
+async function isMissing(dir: string): Promise<boolean> {
+  try {
+    return !(await stat(dir)).isDirectory();
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    return code === 'ENOENT' || code === 'ENOTDIR';
   }
 }
 
