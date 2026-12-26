@@ -3,13 +3,18 @@
 import { golyzeBinaries } from './harness/golyze';
 import { downloadVSCode, root, runSuite, type SuiteRun, withTempDir } from './harness/vscode';
 
-const windows: Record<string, Pick<SuiteRun, 'suites' | 'folder' | 'withoutGolyze' | 'restricted'> & { workspace?: string }> = {
+const windows: Record<string, Pick<SuiteRun, 'suites' | 'folder' | 'withoutGolyze' | 'restricted'> & { workspace?: string; settings?: Record<string, unknown> }> = {
   activation: { suites: ['activation', 'findings'] },
   server: { suites: ['server'] },
   missing: { suites: ['missing'], withoutGolyze: true },
   module: { suites: ['module'], folder: 'greet' },
   trust: { suites: ['trust'], restricted: true },
   parity: { suites: ['parity'], workspace: 'parity' },
+  fixall: {
+    suites: ['fixall'],
+    workspace: 'parity',
+    settings: { 'editor.codeActionsOnSave': { 'source.fixAll.golyze': 'explicit' } },
+  },
 };
 
 async function main(): Promise<void> {

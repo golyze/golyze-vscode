@@ -55,6 +55,8 @@ export interface SuiteRun {
   withoutGolyze?: boolean;
   /** Opens the workspace in Restricted Mode. */
   restricted?: boolean;
+  /** Added to the settings of the user. */
+  settings?: Record<string, unknown>;
   env?: Record<string, string>;
 }
 
@@ -74,7 +76,7 @@ export async function runSuite(run: SuiteRun): Promise<void> {
     cpSync(path.join(fixtures, run.workspace), workspace, { recursive: true });
     const user = path.join(dir, 'user', 'User');
     mkdirSync(user, { recursive: true });
-    writeFileSync(path.join(user, 'settings.json'), JSON.stringify(userSettings));
+    writeFileSync(path.join(user, 'settings.json'), JSON.stringify({ ...userSettings, ...run.settings }));
     const files: TestFiles = { ...run.binaries, dir, log: path.join(dir, 'starts') };
     if (!run.withoutGolyze) {
       recorder(path.join(dir, 'path', 'golyze'), files.current, files.log);
