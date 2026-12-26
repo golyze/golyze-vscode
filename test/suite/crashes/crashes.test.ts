@@ -15,8 +15,10 @@ suite('a golyze that fails in one of several folders', () => {
     record();
     // The settings of the folder name it.
     install(path.join(second, 'bin', 'golyze'));
-    await open(path.join(first, 'main.go'));
     document = await open(path.join(second, 'main.go'));
+    // VS Code asks the server of the active file for code actions. A server that
+    // dies during such a write is not restarted, so the file in front is another.
+    await open(path.join(first, 'main.go'));
     await waitFor(() => serverStarts().length === 2, 'both servers');
     await waitForFinding(document.uri);
   });
@@ -33,9 +35,7 @@ suite('a golyze that fails in one of several folders', () => {
       const before = serverStarts().length;
       process.kill(server.pid, 'SIGKILL');
       if (crashes < 5) {
-        server = await waitForServer(before).catch((cause: unknown) => {
-          throw new Error(`no restart after crash ${crashes}\nmessages: ${messages.join('\n')}\n${log()}`, { cause });
-        });
+        server = await waitForServer(before);
         await waitForFinding(document.uri);
       }
     }

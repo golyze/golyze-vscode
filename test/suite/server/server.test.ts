@@ -192,6 +192,9 @@ suite('server', () => {
     });
 
     test('of a server that crashes for good is told without the only folder', async () => {
+      // A server that dies while VS Code asks it for code actions is not
+      // restarted, so the file in front is one that it does not check.
+      await open('go.mod');
       let before = serverStarts().length;
       await setPath(install(path.join(files.dir, 'crashing', 'golyze')));
       // The client restarts it four times, and gives up at the fifth crash.
@@ -205,6 +208,7 @@ suite('server', () => {
       assert.deepEqual(messages, [
         'The golyze server crashed 5 times in the last 3 minutes. The server will not be restarted. See the output for more information.',
       ]);
+      await open('main.go');
     });
 
     test('of a server that never answers does not hold up the next one', async () => {
