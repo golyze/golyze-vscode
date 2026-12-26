@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  # pull-request.yaml runs this on pull requests.
+  workflow_call:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # In a call, github.workflow is the calling workflow, which others share.
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          cache: false
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  test:
+    name: test (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        # minimum is the oldest version that package.json allows.
+        vscode: [minimum, stable]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      VSCODE_VERSION: ${{ matrix.vscode }}
+    defaults:
+      run:
+        # VS Code needs a display, which the Linux runner does not have.
+        shell: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a bash -e {0}' || 'bash -e {0}' }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5.6.2
+        with:
+          cache: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - run: npm run test:vsix

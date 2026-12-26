@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "node16",
+    "rootDir": ".",
+    "outDir": "out",
+    "strict": true,
+    "sourceMap": true,
+    "types": ["node", "mocha"]
+  },
+  "include": ["src", "test"],
+  "exclude": ["test/fixtures"]
+}
