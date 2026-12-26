@@ -147,22 +147,32 @@ export class FolderServer {
 
   private async tellAbove({ root }: OutsideModule): Promise<void> {
     const message = `golyze needs the root of the module, ${root}, and does not check the files that belong to it in ${this.folder.uri.fsPath}.`;
-    if (await this.offerRoot(message)) {
-      await vscode.commands.executeCommand('vscode.openFolder', this.folder.uri.with({ path: root }));
-    }
+    await this.tellOutside({ root, message });
   }
 
   private async tellLinked({ root, link }: OutsideModule): Promise<void> {
     const message = `golyze does not check the module ${root} through the link ${link}, which leads out of the folder.`;
+    // The folder of this window is checked, and stays open.
+    await this.tellOutside({ root, message, offer: ' Open the root of the module to check it.', forceNewWindow: true });
+  }
+
+  /** Offers to open the root of a module, unless an open folder has it checked already. */
+  private async tellOutside(module: {
+    root: string;
+    message: string;
+    /** What to add to the message when the button is there. */
+    offer?: string;
+    forceNewWindow?: boolean;
+  }): Promise<void> {
+    const { root, message, offer = '', forceNewWindow = false } = module;
     const from = this.checkedFrom(root);
     if (from !== undefined) {
       const open = `${message} Open its files from the folder ${from}, which is open too.`;
       this.log.warn(open);
       await vscode.window.showWarningMessage(open);
-    } else if (await this.offerRoot(`${message} Open the root of the module to check it.`)) {
-      // The folder of this window is checked, and stays open.
+    } else if (await this.offerRoot(`${message}${offer}`)) {
       await vscode.commands.executeCommand('vscode.openFolder', this.folder.uri.with({ path: root }), {
-        forceNewWindow: true,
+        forceNewWindow,
       });
     }
   }
