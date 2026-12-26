@@ -27,6 +27,20 @@ export function downloadVSCode(): Promise<string> {
   return downloadAndUnzipVSCode({ version, cachePath: path.join(root, '.vscode-test') });
 }
 
+/**
+ * Runs main and ends the process, also when something still runs: a download of
+ * VS Code that broke off and was tried again leaves a tar that never ends.
+ */
+export function runMain(main: () => Promise<void>): void {
+  main().then(
+    () => process.exit(0),
+    (error: unknown) => {
+      console.error(error);
+      process.exit(1);
+    },
+  );
+}
+
 /** Calls fn with a new directory, and removes it afterwards. */
 export async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   // macOS limits the path of the socket VS Code creates below its profile to

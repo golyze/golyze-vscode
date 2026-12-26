@@ -1,7 +1,7 @@
 // Runs the tests with the extension loaded from this directory. Arguments name
 // the windows to run, all without one.
 import { golyzeBinaries } from './harness/golyze';
-import { downloadVSCode, root, runSuite, type SuiteRun, withTempDir } from './harness/vscode';
+import { downloadVSCode, root, runMain, runSuite, type SuiteRun, withTempDir } from './harness/vscode';
 
 const windows: Record<string, Pick<SuiteRun, 'suites'> & Partial<SuiteRun>> = {
   activation: { suites: ['activation', 'findings'] },
@@ -37,7 +37,4 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+runMain(main);
