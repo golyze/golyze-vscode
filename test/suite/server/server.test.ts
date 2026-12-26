@@ -178,6 +178,19 @@ suite('server', () => {
       assert.deepEqual(messages, [`${file} lsp did not start.`]);
     });
 
+    test('of a server that writes to stdout after a crash leaves no restarted one', async () => {
+      const golyze = install(path.join(files.dir, 'relapsed', 'golyze'));
+      const flag = path.join(files.dir, 'relapsed', 'started');
+      const file = pretend('relapses', `{ [ ! -e '${flag}' ] || echo hello; touch '${flag}'; exec '${golyze}' lsp; }`);
+      const before = serverStarts().length;
+      await setPath(file);
+      const server = await waitForServer(before);
+      await waitForFinding(document.uri);
+      process.kill(server.pid, 'SIGKILL');
+      await waitFor(() => log().includes('The server will not be restarted'), 'the last restart');
+      await waitFor(() => processes().length === 0, 'the end of the restarted servers');
+    });
+
     test('of a server that never answers does not hold up the next one', async () => {
       await setPath(pretend('hangs', 'exec sleep 1000'));
       await sleep(1000);

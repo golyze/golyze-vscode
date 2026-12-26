@@ -72,6 +72,8 @@ export interface SuiteRun {
   /** Added to the settings of the user. */
   settings?: Record<string, unknown>;
   env?: Record<string, string>;
+  /** Called when VS Code has ended, while the files of the window are still there. */
+  ended?: (files: TestFiles) => Promise<void>;
 }
 
 const userSettings = {
@@ -121,6 +123,7 @@ export async function runSuite(run: SuiteRun): Promise<void> {
         ...(debugPort ? [`--remote-debugging-port=${debugPort}`] : []),
       ],
     });
+    await run.ended?.(files);
   });
 }
 

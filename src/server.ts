@@ -20,6 +20,20 @@ import { moduleAbove } from './module';
 /** How long a server may take to end by itself. */
 const patience = 5000;
 
+/**
+ * How long it may take when the window closes: VS Code ends the extension host 5
+ * seconds after it has called deactivate, and a server that is left then stays.
+ */
+const closingPatience = 3000;
+
+/** The processes of all clients that run, also of folders that were removed. */
+const running = new Set<ChildProcess>();
+
+/** Kills the servers that do not end in the time that a closing window has. */
+export async function endBeforeClosing(): Promise<void> {
+  await Promise.all([...running].map((child) => exited(child, closingPatience)));
+}
+
 /** The golyze lsp of a workspace folder. */
 export class FolderServer {
   private client?: Client;
@@ -169,8 +183,12 @@ class Client extends LanguageClient {
             return result;
           }
           // stop() fails while the client starts, which would leave start() pending.
-          // The end of the output makes it fail.
-          this.processes.forEach((child) => child.stdout?.destroy());
+          // The end of the output makes it fail. After a restart of the client
+          // nothing else ends the process.
+          this.processes.forEach((child) => {
+            child.stdout?.destroy();
+            child.kill();
+          });
           return { action: ErrorAction.Continue, handled: true };
         },
         closed: () =>
@@ -265,7 +283,7 @@ class Client extends LanguageClient {
       } else {
         this.processes.forEach((child) => child.kill());
       }
-      await Promise.all([...this.processes].map(exited));
+      await Promise.all([...this.processes].map((child) => exited(child, patience)));
     })();
     return this.ended;
   }
@@ -284,16 +302,19 @@ class Client extends LanguageClient {
     this.log.info(`Starting ${this.binary} lsp in ${cwd}`);
     const child = spawn(this.binary, ['lsp'], { cwd });
     this.processes.add(child);
+    running.add(child);
     closeAfterExit(child);
     child.on('error', (error) => this.log.error(error));
     child.on('exit', (code, signal) => {
       this.processes.delete(child);
+      running.delete(child);
       this.log.info(`${this.binary} lsp ended with ${signal ?? `exit code ${code}`}`);
     });
     try {
       await once(child, 'spawn');
     } catch (error) {
       this.processes.delete(child);
+      running.delete(child);
       throw error;
     }
     return child;
@@ -330,13 +351,13 @@ async function isMissing(dir: string): Promise<boolean> {
 }
 
 /** Waits until a process has ended, and kills one that does not. */
-async function exited(child: ChildProcess): Promise<void> {
+async function exited(child: ChildProcess, after: number): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) {
     return;
   }
   const exit = once(child, 'exit');
   const late = new AbortController();
-  void sleep(patience, undefined, { signal: late.signal }).then(
+  void sleep(after, undefined, { signal: late.signal }).then(
     () => child.kill('SIGKILL'),
     () => {},
   );

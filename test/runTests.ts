@@ -1,11 +1,36 @@
 // Runs the tests with the extension loaded from this directory. Arguments name
 // the windows to run, all without one.
-import { golyzeBinaries } from './harness/golyze';
-import { downloadVSCode, root, runMain, runSuite, type SuiteRun, withTempDir } from './harness/vscode';
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { golyzeBinaries, recorded } from './harness/golyze';
+import { downloadVSCode, root, runMain, runSuite, type SuiteRun, type TestFiles, withTempDir } from './harness/vscode';
+
+/** Fails when a server of the window outlives it, and kills that one. */
+async function noServerIsLeft({ log }: TestFiles): Promise<void> {
+  const servers = recorded(log).filter((start) => start.args === 'lsp');
+  assert.equal(servers.length, 1);
+  const [{ pid }] = servers;
+  const running = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  // The extension host can end after the rest of VS Code.
+  for (let i = 0; i < 100 && running(); i++) {
+    await sleep(100);
+  }
+  if (running()) {
+    process.kill(pid, 'SIGKILL');
+    assert.fail(`the server ${pid} outlived VS Code`);
+  }
+}
 
 const windows: Record<string, Pick<SuiteRun, 'suites'> & Partial<SuiteRun>> = {
   activation: { suites: ['activation', 'findings'] },
   server: { suites: ['server'] },
+  closing: { suites: ['closing'], ended: noServerIsLeft },
   missing: { suites: ['missing'], withoutGolyze: true },
   module: { suites: ['module'], folder: 'greet' },
   trust: { suites: ['trust'], restricted: true },
