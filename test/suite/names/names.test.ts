@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { open, waitFor } from '../extension';
 import { files, install, isRunning, serverStarts } from '../golyze';
@@ -12,9 +13,9 @@ const one = path.join(home, 'p1', 'api');
 const two = path.join(home, 'p2', 'api');
 const missing = path.join(files.dir, 'nowhere', 'golyze');
 
-function add(dir: string): void {
+function add(...dirs: string[]): void {
   const count = vscode.workspace.workspaceFolders?.length ?? 0;
-  assert.ok(vscode.workspace.updateWorkspaceFolders(count, 0, { uri: vscode.Uri.file(dir) }));
+  assert.ok(vscode.workspace.updateWorkspaceFolders(count, 0, ...dirs.map((dir) => ({ uri: vscode.Uri.file(dir) }))));
 }
 
 /** Checks for the messages, and forgets them. */
@@ -80,5 +81,78 @@ suite('folders with the same name', () => {
       `golyze did not start in ~/p2/api: ${problem}`,
     ]);
     await waitForServers(first, second);
+  });
+});
+
+suite('many folders added at once', () => {
+  // Four of these fit into the 1000 characters that VS Code shows of a message.
+  const many = ['a', 'b', 'c', 'd', 'e'].map((letter) => path.join(home, letter.repeat(200)));
+
+  function question(...dirs: string[]): string {
+    const paths = dirs.map((dir) => `~${dir.slice(home.length)}`).join(', ');
+    return `golyze can run code of ${paths}, such as ${dirs.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+  }
+
+  /** Removes the folders from an index on. */
+  async function removeFrom(index: number): Promise<void> {
+    const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
+    const count = (vscode.workspace.workspaceFolders?.length ?? 0) - index;
+    assert.ok(vscode.workspace.updateWorkspaceFolders(index, count));
+    await removed;
+  }
+
+  /** Checks for the messages, and that no other follows when it would be its turn. */
+  async function toldOnly(...expected: string[]): Promise<void> {
+    await waitFor(() => messages.length >= expected.length, 'a message');
+    await sleep(2000);
+    await told(...expected);
+  }
+
+  suiteSetup(() => many.forEach((dir) => mkdirSync(dir, { recursive: true })));
+
+  // Leaves the two folders of the fixture.
+  setup(() => removeFrom(2));
+
+  test('are asked about in questions that VS Code shows in full', async () => {
+    const before = running();
+    answerNext('Start');
+    add(...many);
+    await told(question(...many.slice(0, 4)), question(many[4]));
+    await waitForServers(...before, ...many.slice(0, 4));
+    // The fifth still waits for an answer.
+    await vscode.commands.executeCommand('golyze.restartServer');
+    await told(question(many[4]));
+  });
+
+  test('are asked about alone when the path is too long for a question', async () => {
+    const long = path.join(home, ...Array<string>(5).fill('f'.repeat(190)));
+    const [before, after] = [path.join(home, 'g'), path.join(home, 'h')];
+    add(before, long, after);
+    await told(question(before), question(long), question(after));
+  });
+
+  test('are not asked about when they were removed before their question', async () => {
+    add(...many);
+    await told(question(...many.slice(0, 4)));
+    await removeFrom(6);
+    await toldOnly();
+  });
+
+  test('are asked about once when they were removed and added again before their question', async () => {
+    const before = running();
+    add(...many);
+    await told(question(...many.slice(0, 4)));
+    await removeFrom(6);
+    answerNext('Start');
+    add(many[4]);
+    await toldOnly(question(many[4]));
+    await waitForServers(...before, many[4]);
+  });
+
+  test('are asked about once more by a restart before the last question', async () => {
+    add(...many);
+    await told(question(...many.slice(0, 4)));
+    await vscode.commands.executeCommand('golyze.restartServer');
+    await toldOnly(question(...many.slice(0, 4)), question(many[4]));
   });
 });

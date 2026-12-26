@@ -9,6 +9,12 @@ const installation = 'https://github.com/golyze/golyze#installation';
 /** How long the message about one folder waits for the golyze of another. */
 const patience = 10_000;
 
+/** VS Code shows this many characters of a message, and cuts off the rest. */
+const longestMessage = 1_000;
+
+/** VS Code drops a toast that comes sooner than this after a few others, and leaves it only in the notification center. */
+const toastInterval = 800;
+
 function foldersOnDisk(): vscode.WorkspaceFolder[] {
   return (vscode.workspace.workspaceFolders ?? []).filter(({ uri }) => uri.scheme === 'file');
 }
@@ -21,6 +27,14 @@ function isGo(document: vscode.TextDocument): boolean {
   return document.languageId === 'go';
 }
 
+/** The question whether golyze may start in folders. */
+function questionAbout(folders: vscode.WorkspaceFolder[]): string {
+  // Not the name alone: VS Code keeps one of two notifications with the same
+  // text, and folders with the same name can be added one after the other.
+  const paths = folders.map(shortPathOf).join(', ');
+  return `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+}
+
 /**
  * The servers of all folders of the window. It has to exist from the start of the
  * window, to know which folders were added later, and does nothing else until a
@@ -31,6 +45,10 @@ export class FolderServers implements vscode.Disposable {
   private servers = new Map<string, FolderServer>();
   /** The added folders in which the user has not let golyze start. */
   private pending = new Map<string, vscode.WorkspaceFolder>();
+  /** Those of the pending folders whose question has not been shown yet. */
+  private unasked = new Set<vscode.WorkspaceFolder>();
+  /** Whether questions are being shown, one after the other. */
+  private asking = false;
   private readonly subscriptions: vscode.Disposable[];
   /** Whether a Go file was open. */
   private running = false;
@@ -105,24 +123,50 @@ export class FolderServers implements vscode.Disposable {
    * Asks whether golyze may start in added folders. When the user has told VS Code
    * that such a folder is not trusted, it is added all the same, and isTrusted
    * stays true until the extensions end, which a debug session can hold up.
+   * Many folders get several questions, each about the folders that it shows.
    */
   private async ask(folders: vscode.WorkspaceFolder[]): Promise<void> {
-    if (!this.running || folders.length === 0) {
+    if (!this.running) {
       return;
     }
-    // Not the name alone: VS Code keeps one of two notifications with the same
-    // text, and folders with the same name can be added one after the other.
-    const paths = folders.map(shortPathOf).join(', ');
-    const message = `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+    folders.forEach((folder) => this.unasked.add(folder));
+    if (this.asking) {
+      return;
+    }
+    this.asking = true;
+    for (let group = this.nextGroup(); group.length > 0; group = this.nextGroup()) {
+      void this.askAbout(group);
+      await sleep(toastInterval);
+    }
+    this.asking = false;
+  }
+
+  /** Takes as many of the unasked folders as a question shows in full, or one whose own question is too long. */
+  private nextGroup(): vscode.WorkspaceFolder[] {
+    const folders = this.stillPending([...this.pending.values()].filter((folder) => this.unasked.has(folder)));
+    let count = 1;
+    while (count < folders.length && questionAbout(folders.slice(0, count + 1)).length <= longestMessage) {
+      count++;
+    }
+    this.unasked = new Set(folders.slice(count));
+    return folders.slice(0, count);
+  }
+
+  /**
+   * Leaves out folders that were removed or have a server. The event of a removal
+   * comes later than the removal. A folder that was added again meanwhile is
+   * another object, and has a question of its own.
+   */
+  private stillPending(folders: vscode.WorkspaceFolder[]): vscode.WorkspaceFolder[] {
+    const open = foldersOnDisk().map(keyOf);
+    return folders.filter((folder) => open.includes(keyOf(folder)) && this.pending.get(keyOf(folder)) === folder);
+  }
+
+  private async askAbout(folders: vscode.WorkspaceFolder[]): Promise<void> {
     const start = 'Start';
-    const answer = await vscode.window.showInformationMessage(message, start);
+    const answer = await vscode.window.showInformationMessage(questionAbout(folders), start);
     if (answer === start) {
-      // The event of a removal comes later than the removal. A folder that was
-      // added again meanwhile is another object, and has a question of its own.
-      const open = foldersOnDisk().map(keyOf);
-      this.serve(
-        folders.filter((folder) => open.includes(keyOf(folder)) && this.pending.get(keyOf(folder)) === folder),
-      );
+      this.serve(this.stillPending(folders));
     }
   }
 
