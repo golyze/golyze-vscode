@@ -3,12 +3,13 @@
 import { golyzeBinaries } from './harness/golyze';
 import { downloadVSCode, root, runSuite, type SuiteRun, withTempDir } from './harness/vscode';
 
-const windows: Record<string, Pick<SuiteRun, 'suites' | 'folder' | 'withoutGolyze' | 'restricted'>> = {
+const windows: Record<string, Pick<SuiteRun, 'suites' | 'folder' | 'withoutGolyze' | 'restricted'> & { workspace?: string }> = {
   activation: { suites: ['activation', 'findings'] },
   server: { suites: ['server'] },
   missing: { suites: ['missing'], withoutGolyze: true },
   module: { suites: ['module'], folder: 'greet' },
   trust: { suites: ['trust'], restricted: true },
+  parity: { suites: ['parity'], workspace: 'parity' },
 };
 
 async function main(): Promise<void> {
@@ -19,10 +20,10 @@ async function main(): Promise<void> {
     for (const name of names) {
       console.log(`Window: ${name}`);
       await runSuite({
+        workspace: 'workspace',
         ...windows[name],
         executable,
         binaries,
-        workspace: 'workspace',
         extensionDevelopmentPath: root,
       });
     }
