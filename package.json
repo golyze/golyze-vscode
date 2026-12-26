@@ -5,6 +5,7 @@
   "description": "golyze, a Go linter for AI coding agents",
   "version": "0.0.2",
   "private": true,
+  "icon": "icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -58,6 +59,7 @@
   },
   "files": [
     "LICENSE",
+    "icon.png",
     "dist/extension.js",
     "dist/licenses.txt"
   ],

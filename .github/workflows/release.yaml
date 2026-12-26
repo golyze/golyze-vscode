@@ -66,6 +66,7 @@ jobs:
             package-lock.json
             README.md
             LICENSE
+            icon.png
 
   publish:
     needs: release
