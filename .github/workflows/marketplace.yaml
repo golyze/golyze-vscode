@@ -19,6 +19,11 @@ on:
 
 permissions: {}
 
+# With pipefail, which the default shell does not set.
+defaults:
+  run:
+    shell: bash
+
 # CI that failed and a pull request from a fork's main branch get here too. They
 # have groups of their own, so that they cannot take the place of a waiting
 # publication.
