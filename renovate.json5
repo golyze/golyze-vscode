@@ -24,8 +24,7 @@
     "minimumReleaseAge": "3 days",
   },
 
-  // This would take the newest version of every indirect package, without the
-  // wait after its release.
+  // This would change many indirect packages at once, more than anyone reviews.
   "lockFileMaintenance": {
     "enabled": false,
   },
