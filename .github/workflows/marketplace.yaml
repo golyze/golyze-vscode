@@ -24,6 +24,11 @@ defaults:
   run:
     shell: bash
 
+env:
+  # filterType 7 is the ID of an extension, and the flags ask for its newest
+  # version only.
+  QUERY: '{"filters":[{"criteria":[{"filterType":7,"value":"golyze.golyze"}]}],"flags":513}'
+
 # CI that failed and a pull request from a fork's main branch get here too. They
 # have groups of their own, so that they cannot take the place of a waiting
 # publication.
@@ -46,11 +51,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' | sort -V | tail -n 1)
-          # filterType 7 is the ID of an extension, and the flags ask for its
-          # newest version only.
           published=$(curl -fsS --retry 3 --max-time 30 https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
             -H 'Accept: application/json;api-version=7.2-preview.1' -H 'Content-Type: application/json' \
-            -d '{"filters":[{"criteria":[{"filterType":7,"value":"golyze.golyze"}]}],"flags":513}' |
+            -d "$QUERY" |
             jq -er '.results[0].extensions | arrays | if length == 0 then "none" else .[0].versions[0].version | strings end')
           echo "newest release: $tag, Marketplace: $published"
           # v0.0.1 was only for trying the release itself.
@@ -106,13 +109,13 @@ jobs:
             echo "::error::The file of the release $TAG is $got."
             exit 1
           fi
-      # A version that the Marketplace still checks is not public yet, so the
-      # job above does not see it.
+      # The Marketplace may list a version only some time after it has taken it.
       - run: node node_modules/@vscode/vsce/vsce publish --oidc --skip-duplicate --packagePath golyze.vsix
 
-  # The Marketplace checks a version before it serves it, and tells only the
-  # publisher when it refuses one. This runs for a version that is already there
-  # too, or a difference would be seen only once.
+  # The Marketplace checks a version after it has taken it. Until then nobody can
+  # install the version, although its file can be downloaded, and only the
+  # publisher is told when it is refused. This runs for a version that is already
+  # there too, or a difference would be seen only once.
   served:
     needs: [check, publish]
     if: ${{ !cancelled() && needs.check.outputs.tag && needs.check.result == 'success' && needs.publish.result != 'failure' }}
@@ -127,14 +130,19 @@ jobs:
       - name: Wait for the Marketplace and compare the file
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern golyze.vsix
-          url=https://marketplace.visualstudio.com/_apis/public/gallery/publishers/golyze/vsextensions/golyze/${TAG#v}/vspackage
+          gallery=https://marketplace.visualstudio.com/_apis/public/gallery
           for _ in $(seq 60); do
-            if curl -fsSL --compressed --max-time 30 -o served.vsix "$url"; then
+            state=$(curl -fsS --max-time 30 "$gallery/extensionquery" \
+              -H 'Accept: application/json;api-version=7.2-preview.1' -H 'Content-Type: application/json' -d "$QUERY" |
+              jq -r '.results[0].extensions[0].versions[0] | "v\(.version) \(.flags)"') || state=
+            echo "The Marketplace has: ${state:-no answer}"
+            if [[ "$state" == "$TAG "*validated* ]]; then
+              curl -fsSL --compressed --retry 3 --max-time 60 -o served.vsix "$gallery/publishers/golyze/vsextensions/golyze/${TAG#v}/vspackage"
               cmp golyze.vsix served.vsix
               echo "The Marketplace serves the file of $TAG."
               exit 0
             fi
             sleep 30
           done
-          echo "::error::The Marketplace does not serve $TAG after 30 minutes. Its mail to the publisher says whether it refused the version."
+          echo "::error::The Marketplace has not validated $TAG after 30 minutes. The page of the publisher there and its mail say whether it refused the version."
           exit 1
