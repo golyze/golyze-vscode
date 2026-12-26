@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { open, waitFor } from '../extension';
-import { files, install, isRunning, log, serverStarts } from '../golyze';
+import { files, install, isRunning, log, serverStarts, waitForFinding, waitForServer } from '../golyze';
 import { answerNext, messages, record } from '../messages';
 
 const root = path.join(files.dir, 'ws');
@@ -114,14 +114,17 @@ suite('many folders added at once', () => {
   setup(() => removeFrom(2));
 
   test('are asked about in questions that VS Code shows in full', async () => {
-    const before = running();
+    // They do not exist, so that the log tells of a start and no golyze runs.
+    const absent = many.map((dir) => `${dir}-absent`);
+    const started = () => absent.filter((dir) => log().includes(`No server in ${dir}: `));
     answerNext('Start');
-    add(...many);
-    await told(question(...many.slice(0, 4)), question(many[4]));
-    await waitForServers(...before, ...many.slice(0, 4));
+    add(...absent);
+    await told(question(...absent.slice(0, 4)), question(absent[4]));
+    await waitFor(() => started().length >= 4, 'the starts');
     // The fifth still waits for an answer.
     await vscode.commands.executeCommand('golyze.restartServer');
-    await told(question(many[4]));
+    await told(question(absent[4]));
+    assert.deepEqual(started(), absent.slice(0, 4));
   });
 
   test('are asked about in questions as long as the text that VS Code gets', async () => {
@@ -177,6 +180,19 @@ suite('a folder whose path has the form of a link', () => {
   const part = path.join(module, 'part');
   const shown = '[a]\u200b(file:b)';
 
+  /** Opens the folder, and lets golyze start there. */
+  async function start(): Promise<void> {
+    answerNext('Start');
+    add(module);
+    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
+  }
+
+  function setPath(value: string): Thenable<void> {
+    return vscode.workspace
+      .getConfiguration('golyze', vscode.Uri.file(module))
+      .update('path', value, vscode.ConfigurationTarget.WorkspaceFolder);
+  }
+
   suiteSetup(() => {
     mkdirSync(part, { recursive: true });
     writeFileSync(path.join(module, 'go.mod'), 'module example.com/a\n\ngo 1.24\n');
@@ -195,25 +211,44 @@ suite('a folder whose path has the form of a link', () => {
   });
 
   test('is named in full when golyze does not start there', async () => {
-    answerNext('Start');
-    add(module);
-    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
-    await vscode.workspace
-      .getConfiguration('golyze', vscode.Uri.file(module))
-      .update('path', missing, vscode.ConfigurationTarget.WorkspaceFolder);
+    await start();
+    await setPath(missing);
     await waitFor(() => messages.length > 0, 'a message');
     const [message] = messages.splice(0);
     assert.ok(message.startsWith(`golyze did not start in ${shown}: `), message);
   });
 
+  test('is named in full when its golyze ends before the server is ready', async () => {
+    const file = path.join(files.dir, 'ends');
+    writeFileSync(file, '#!/bin/sh\n[ "$2" ] || exit 3\n', { mode: 0o755 });
+    await start();
+    await setPath(file);
+    await told(`${file} lsp did not start in ${shown}.`);
+  });
+
+  test('is named in full when its golyze crashes for good', async () => {
+    copyFileSync(path.join(root, 'first', 'main.go'), path.join(module, 'main.go'));
+    let before = serverStarts().length;
+    await start();
+    const { uri } = await open(path.join(module, 'main.go'));
+    // A server that dies while VS Code asks it for code actions is not restarted.
+    await open(path.join(root, 'first', 'main.go'));
+    // The client restarts it four times, and gives up at the fifth crash.
+    for (let crashes = 1; crashes <= 5; crashes++) {
+      const { pid } = await waitForServer(before);
+      await waitForFinding(uri);
+      before = serverStarts().length;
+      process.kill(pid, 'SIGKILL');
+    }
+    await waitFor(() => messages.length > 0, 'a message');
+    const [message] = messages.splice(0);
+    assert.ok(message.startsWith(`The golyze server in ${shown} crashed 5 times `), message);
+  });
+
   test('is named in full when its golyze cannot be started again', async () => {
     const binary = install(path.join(module, 'bin', 'golyze'));
-    answerNext('Start');
-    add(module);
-    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
-    await vscode.workspace
-      .getConfiguration('golyze', vscode.Uri.file(module))
-      .update('path', binary, vscode.ConfigurationTarget.WorkspaceFolder);
+    await start();
+    await setPath(binary);
     await waitFor(() => log().includes(`${binary} is golyze`), 'the server');
     rmSync(binary);
     process.kill(serverStarts().at(-1)!.pid, 'SIGKILL');
