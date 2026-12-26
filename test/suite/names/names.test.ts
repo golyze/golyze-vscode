@@ -73,7 +73,12 @@ suite('folders with the same name', () => {
     const problem =
       `golyze.path cannot be used. Value: "${missing}". Path: ${missing}. Reason: there is no such file. ` +
       'It has to be an absolute path, or become one after ~/ at the start, ${userHome} and ${workspaceFolder} are replaced.';
-    await told(`golyze did not start in ~/p1/api: ${problem}`, `golyze did not start in ~/p2/api: ${problem}`);
+    // Each change has a start of its own, so either folder can be the first.
+    await waitFor(() => messages.length >= 2, 'the messages');
+    assert.deepEqual(messages.splice(0).sort(), [
+      `golyze did not start in ~/p1/api: ${problem}`,
+      `golyze did not start in ~/p2/api: ${problem}`,
+    ]);
     await waitForServers(first, second);
   });
 });
