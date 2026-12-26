@@ -29,7 +29,7 @@ curl -fLO https://github.com/golyze/golyze-vscode/releases/latest/download/golyz
 code --install-extension golyze.vsix
 ```
 
-To check that this repository built the file, run this between the two commands, with the [GitHub CLI](https://cli.github.com):
+To check that this repository built the file, run this between the two commands, with the [GitHub CLI](https://cli.github.com). Unlike the download, this needs a login: run `gh auth login` first, or set `GH_TOKEN`.
 
 ```sh
 gh attestation verify golyze.vsix --repo golyze/golyze-vscode \
@@ -37,7 +37,9 @@ gh attestation verify golyze.vsix --repo golyze/golyze-vscode \
   --source-ref refs/heads/main
 ```
 
-VS Code does not update an extension that was installed from a file. To update it, download and install the file again, then reload the open windows with the command "Developer: Reload Window".
+VS Code 1.92 or later does not update an extension that was installed from a file. VS Code 1.91 updates it from the Marketplace. To keep the version of the file there, set `"extensions.autoUpdate": false` in your user settings before you install it, which turns off the automatic updates of all your extensions.
+
+To update from a file, download and install it again, then reload the open windows with the command "Developer: Reload Window".
 
 If your shell has no `code` command, run "Extensions: Install from VSIX..." from the Command Palette and choose the downloaded file.
 
