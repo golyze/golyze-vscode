@@ -32,6 +32,12 @@ jobs:
       - uses: jdx/mise-action@v5.6.2
         with:
           cache: false
+      # As publish.yaml does, which would fail only at a release otherwise.
+      - name: Package without the packages of the tests
+        run: |
+          npm ci --omit=dev --ignore-scripts --no-bin-links --allow-git=none
+          npm run package
+          sha256sum golyze.vsix
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
