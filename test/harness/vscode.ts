@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
+import { downloadAndUnzipVSCode, runTests, TestRunFailedError } from '@vscode/test-electron';
 import { type Binaries, recorder } from './golyze';
 
 // The compiled file is out/test/harness/vscode.js.
@@ -93,7 +93,12 @@ export async function runSuite(run: SuiteRun): Promise<void> {
     const user = path.join(dir, 'user', 'User');
     mkdirSync(user, { recursive: true });
     writeFileSync(path.join(user, 'settings.json'), JSON.stringify({ ...userSettings, ...run.settings }));
-    const files: TestFiles = { ...run.binaries, dir, log: path.join(dir, 'starts') };
+    const files: TestFiles = {
+      ...run.binaries,
+      dir,
+      log: path.join(dir, 'starts'),
+      passed: path.join(dir, 'passed'),
+    };
     if (!run.withoutGolyze) {
       recorder(path.join(dir, 'path', 'golyze'), files.current, files.log);
     }
@@ -122,6 +127,13 @@ export async function runSuite(run: SuiteRun): Promise<void> {
         '--force-disable-user-env',
         ...(debugPort ? [`--remote-debugging-port=${debugPort}`] : []),
       ],
+    }).catch((error: unknown) => {
+      // Versions before 1.95 can crash in the last moments of their main process,
+      // where no extension runs: https://github.com/microsoft/vscode/issues/192119
+      if (!(error instanceof TestRunFailedError) || error.signal !== 'SIGSEGV' || !existsSync(files.passed)) {
+        throw error;
+      }
+      console.log('VS Code crashed while it ended, after all tests had passed.');
     });
     await run.ended?.(files);
   });
@@ -133,6 +145,8 @@ export interface TestFiles extends Binaries {
   dir: string;
   /** Where the recorders note their starts. */
   log: string;
+  /** The suites create this file when all of their tests have passed. */
+  passed: string;
 }
 
 /** Keeps the caches of Go for suites that change the home directory. */
