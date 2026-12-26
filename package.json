@@ -10,6 +10,10 @@
     "type": "git",
     "url": "https://github.com/golyze/golyze-vscode.git"
   },
+  "bugs": {
+    "url": "https://github.com/golyze/golyze/issues"
+  },
+  "qna": "https://github.com/golyze/golyze/issues",
   "engines": {
     "vscode": "^1.91.0"
   },
