@@ -14,7 +14,7 @@ The VS Code extension of [golyze](https://github.com/golyze/golyze), a Go linter
 - `npm run typecheck`: TypeScript, for the extension and the tests.
 - `npm run build`: bundles the extension into `dist`.
 - `npm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
-- `npm run package`, then `npm run test:vsix`: builds `golyze.vsix`, installs it into an empty profile and runs the tests against it.
+- `npm run package`, then `npm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
 
 The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `npm test -- server` runs only the window `server` of `test/runTests.ts`. CI runs them with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
 
@@ -33,19 +33,26 @@ golyze can run code of a repository, so it starts only in folders that the user 
 
 ## GitHub Actions
 
-`uses:` lines stay on version tags, and `.github/workflows/actions.lock` pins them to commits. After adding or changing a `uses:` line, run `gh actions-lock` and commit the updated lockfile. Use only actions that the workflows of `golyze/golyze` use too.
+`uses:` lines stay on version tags, and `.github/workflows/actions.lock` pins them to commits. After adding or changing a `uses:` line, run `gh actions-lock` and commit the updated lockfile. Use only actions of GitHub, ones that the workflows of `golyze/golyze` use too, and `golyze/release-action`.
 
 ## Releases
 
 The extension has its own versions, which do not follow those of golyze. People install the `golyze.vsix` of the latest release, as the README says, so the name of the file stays.
 
-1. In a pull request, set the new version with `npm version --no-git-tag-version <version>`, and merge it.
-2. When CI has passed on that commit of `main`, start the workflow [Release](.github/workflows/release.yaml) there with `gh workflow run release.yaml --ref main`. On a branch it builds the file and tests it on macOS and Linux, and publishes nothing.
-3. An administrator pushes the tag of the version to that commit: `git tag v<version> <commit>`, then `git push origin v<version>`.
-4. `gh workflow run release.yaml --ref v<version>` builds and tests the file again, and publishes it as the release of the tag. The release and the tag cannot be changed afterwards. When the workflow fails, re-run its failed jobs.
+Merging the release pull request, `chore(release): v<version>` from `release/next`, publishes the version. Nothing asks again after it.
 
-An agent does steps 3 and 4 only when a maintainer has asked for that release.
+1. After each push to `main` whose CI passed, [release.yaml](.github/workflows/release.yaml) updates that pull request with [golyze/release-action](https://github.com/golyze/release-action). Its input `paths` lists what the `.vsix` file is made of: a change of other files makes no release.
+2. After the merge, the same workflow tags the first tip of `main` whose CI passes, and drafts the release.
+3. It starts [publish.yaml](.github/workflows/publish.yaml), which builds the file from the tag, builds it again on other runners to compare the bytes, tests it on macOS and Linux, signs it and publishes it. The release and the tag cannot be changed afterwards.
+
+`package.json` holds the last version that was merged, and only the release pull request changes it. `0.0.x` goes up by a patch. A maintainer leaves `0.0.x` by setting `0.1.0` with `npm version --no-git-tag-version 0.1.0` in a pull request, whose merge releases that version.
+
+- **When publishing fails** for a passing reason, re-run the failed jobs, or wait for the next push to `main`, which starts it again.
+- **When the code is the cause**, fix it and release the next version. Delete the draft of the failed one only after the next version has its tag: a missing draft of the newest tag is created again.
+- **When a published version is bad**, release the next one with a fix or a revert.
+
+The App `golyze-vscode-release` trusts `release.yaml` by its name and event, so do not rename the file or change its trigger without its policy.
 
 ## Commits and PRs
 
-Use Conventional Commits, also for the title of a PR, which becomes the commit on `main`. All committed artifacts are written in English.
+Use Conventional Commits, also for the title of a PR, which becomes the commit on `main` and decides the next version. CI checks its form. Mark a breaking change with `!`. All committed artifacts are written in English.

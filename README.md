@@ -19,6 +19,14 @@ curl -fLO https://github.com/golyze/golyze-vscode/releases/latest/download/golyz
 code --install-extension golyze.vsix
 ```
 
+To check that the file was built by this repository, run this before you install it, with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify golyze.vsix --repo golyze/golyze-vscode \
+  --signer-workflow golyze/golyze-vscode/.github/workflows/publish.yaml \
+  --source-ref refs/heads/main
+```
+
 VS Code does not update an extension that was installed from a file. To update it, run both commands again, then reload the open windows with the command "Developer: Reload Window".
 
 For WSL, SSH or a container, run the commands in the terminal of the VS Code window that is connected to it.
