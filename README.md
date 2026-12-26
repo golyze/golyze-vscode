@@ -86,7 +86,7 @@ golyze starts in the workspace folder, so a shim of a version manager such as mi
 
 ## Several folders
 
-Each workspace folder has a golyze of its own, with its own `golyze.path`. When folders are nested, a module belongs to the innermost one that contains its root. When you add a folder to a window that has several, the extension asks before it starts golyze there, unless the folder lies in one that golyze already serves. A folder that does not exist has no golyze. Run `golyze: Restart Language Server` once you have created it. When you add the second folder, or change which one is first, VS Code restarts its extensions, and only its own question about trust applies.
+Each workspace folder has a golyze of its own, with its own `golyze.path`. When folders are nested, a module belongs to the innermost one that contains its root. When you add a folder to a window that has several, the extension asks before it starts golyze there, unless the folder lies in one that golyze already serves. It also asks when the folder is a symbolic link that leads out of that one. A folder that does not exist has no golyze. Run `golyze: Restart Language Server` once you have created it. When you add the second folder, or change which one is first, VS Code restarts its extensions, and only its own question about trust applies.
 
 When modules of one `go.work` are open as separate folders, a finding that depends on a change in another module is updated only after you save that change. Open the directory of the `go.work` as one folder to avoid this.
 
