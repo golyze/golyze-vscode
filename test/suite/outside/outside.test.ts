@@ -125,6 +125,6 @@ suite('a link in a folder that leads out of it', () => {
     await waitFor(() => messages.length > 0, 'the question about the folder');
     await waitForFinding((await open(path.join(link, 'main.go'))).uri);
     await sleep(1000);
-    assert.deepEqual(messages, [`golyze can run code of ${link}, such as its Go rules. Start it there?`]);
+    assert.deepEqual(messages, [`golyze can run code of "${link}", such as its Go rules. Start it there?`]);
   });
 });

@@ -50,7 +50,7 @@ export interface Start {
 /** Writes a program that notes each of its starts in log and becomes binary. */
 export function recorder(file: string, binary: string, log: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
-  const script = `#!/bin/sh\nprintf '%s\\t%s\\t%s\\t%s\\n' "$$" "$0" "$PWD" "$*" >> '${log}'\nexec '${binary}' "$@"\n`;
+  const script = `#!/bin/sh\nprintf '%s\\000%s\\000%s\\000%s\\000\\n' "$$" "$0" "$PWD" "$*" >> '${log}'\nexec '${binary}' "$@"\n`;
   writeFileSync(file, script);
   chmodSync(file, 0o755);
 }
@@ -59,9 +59,10 @@ export function recorded(log: string): Start[] {
   if (!existsSync(log)) {
     return [];
   }
-  const lines = readFileSync(log, 'utf8').trimEnd().split('\n');
-  return lines.map((line) => {
-    const [pid, file, cwd, args] = line.split('\t');
+  // A path can have any other character, also a line break.
+  const records = readFileSync(log, 'utf8').split('\0\n').slice(0, -1);
+  return records.map((record) => {
+    const [pid, file, cwd, args] = record.split('\0');
     return { pid: Number(pid), file, cwd, args };
   });
 }

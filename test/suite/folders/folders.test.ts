@@ -85,7 +85,7 @@ suite('several folders', function () {
     assert.deepEqual(messages, []);
   });
 
-  const question = `golyze can run code of ${third}, such as its Go rules. Start it there?`;
+  const question = `golyze can run code of "${third}", such as its Go rules. Start it there?`;
 
   /** Checks for the messages, and forgets them. */
   async function told(...expected: string[]): Promise<void> {
@@ -205,7 +205,7 @@ suite('several folders', function () {
   test('a save in a module of a go.work updates the findings in another one', async () => {
     answerNext('Start');
     add(app, lib);
-    await told(`golyze can run code of ${app}, ${lib}, such as their Go rules. Start it there?`);
+    await told(`golyze can run code of "${app}", "${lib}", such as their Go rules. Start it there?`);
     const main = await open(path.join(app, 'main.go'));
     const library = path.join(lib, 'lib.go');
     await open(library);

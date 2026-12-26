@@ -124,7 +124,7 @@ async function whyNot(binary: string, cwd: string, signal: AbortSignal): Promise
         resolve('it has no `golyze lsp`, which came with v0.0.4');
       } else {
         const [first] = stderr.trim().split('\n');
-        resolve(`\`golyze lsp --help\` failed there: ${first || error.message}`);
+        resolve(`\`golyze lsp --help\` failed there: ${(first || error.message).trim()}`);
       }
     });
     child.stdin?.end();

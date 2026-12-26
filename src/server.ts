@@ -19,7 +19,7 @@ import {
 } from 'vscode-languageclient/node';
 import { closeAfterExit, findBinary, Unusable } from './binary';
 import { labelOf } from './label';
-import { showError, showInformation, showWarning } from './message';
+import { escaped, onOneLine, quotedIfNeeded, showError, showInformation, showWarning } from './message';
 import { type OutsideModule, outsideModule } from './module';
 
 /** How long a server may take to end by itself. */
@@ -151,18 +151,18 @@ export class FolderServer {
       const module = outsideModule(this.folder.uri.fsPath, path.dirname(document.uri.fsPath));
       if (module !== undefined && !this.toldModules.has(module.root)) {
         this.toldModules.add(module.root);
-        void (module.link === undefined ? this.tellAbove(module) : this.tellLinked(module));
+        void (module.link === undefined ? this.tellAbove(module) : this.tellLinked(module.root, module.link));
       }
     }
   }
 
   private async tellAbove({ root }: OutsideModule): Promise<void> {
-    const message = `golyze needs the root of the module, ${root}, and does not check the files that belong to it in ${this.folder.uri.fsPath}.`;
+    const message = `golyze needs the root of the module, ${quotedIfNeeded(root)}, and does not check the files that belong to it in ${quotedIfNeeded(this.folder.uri.fsPath)}.`;
     await this.tellOutside({ root, message });
   }
 
-  private async tellLinked({ root, link }: OutsideModule): Promise<void> {
-    const message = `golyze does not check the module ${root} through the link ${link}, which leads out of the folder.`;
+  private async tellLinked(root: string, link: string): Promise<void> {
+    const message = `golyze does not check the module ${quotedIfNeeded(root)} through the link ${quotedIfNeeded(link)}, which leads out of the folder.`;
     // The folder of this window is checked, and stays open.
     await this.tellOutside({ root, message, offer: ' Open the root of the module to check it.', forceNewWindow: true });
   }
@@ -178,7 +178,7 @@ export class FolderServer {
     const { root, message, offer = '', forceNewWindow = false } = module;
     const from = this.checkedFrom(root);
     if (from !== undefined) {
-      const open = `Open its files from the folder ${from}, which is open too. ${message}`;
+      const open = `Open its files from the folder ${quotedIfNeeded(from)}, which is open too. ${message}`;
       this.log.warn(open);
       await showWarning(open);
     } else if (await this.offerRoot(`${message}${offer}`)) {
@@ -262,7 +262,8 @@ class Client extends LanguageClient {
           }
           const result = await this.crashes.closed();
           // The default message has the name of the client, which all folders share.
-          const message = result.message?.replace('server crashed', () => `server${inFolder(folder)} crashed`);
+          // A line break in the name of this one would pass for one of the message.
+          const message = result.message?.replace('server crashed', () => `server${escaped(inFolder(folder))} crashed`);
           return { ...result, message };
         },
       },
@@ -410,7 +411,7 @@ class Client extends LanguageClient {
 
   private async tellFailure(message: string): Promise<void> {
     const show = 'Go to output';
-    if ((await showError(message, show)) === show) {
+    if ((await showError(onOneLine(message, this.folder.uri.fsPath), show)) === show) {
       this.log.show(true);
     }
   }
@@ -450,15 +451,16 @@ class Client extends LanguageClient {
       this.tellUnchecked(vscode.workspace.textDocuments.filter((document) => this.has(document)));
       return;
     }
+    const line = onOneLine(message, this.folder.uri.fsPath);
     switch (type) {
       case MessageType.Error:
-        void showError(message);
+        void showError(line);
         break;
       case MessageType.Warning:
-        void showWarning(message);
+        void showWarning(line);
         break;
       default:
-        void showInformation(message);
+        void showInformation(line);
     }
   }
 }
