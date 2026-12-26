@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -183,6 +183,61 @@ suite('server', () => {
       await sleep(1000);
       const binary = install(path.join(files.dir, 'next', 'golyze'));
       await replaced(() => setPath(binary), binary);
+    });
+
+    suite('a program that leaves a process in the background', () => {
+      const pids = path.join(files.dir, 'background');
+      // It keeps the output of the program open. The subshell ends first, so it
+      // does not count among the processes of golyze.
+      const background = `(sleep 600 & echo $! >>'${pids}')`;
+
+      /** Writes a program that runs script. */
+      function program(name: string, script: string): string {
+        const file = path.join(files.dir, name, 'golyze');
+        mkdirSync(path.dirname(file));
+        writeFileSync(file, `#!/bin/sh\n${script}\n`);
+        chmodSync(file, 0o755);
+        return file;
+      }
+
+      suiteTeardown(() => {
+        for (const pid of readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
+          if (isRunning(pid)) {
+            process.kill(pid);
+          }
+        }
+      });
+
+      test('can be left for another one, and restarted', async () => {
+        const golyze = install(path.join(files.dir, 'wrapped', 'golyze'));
+        await replaced(() => setPath(program('wrapper', `${background}\nexec '${golyze}' "$@"`)), golyze);
+        await replaced(() => setPath(golyze), golyze);
+        await replaced(() => vscode.commands.executeCommand('golyze.restartServer'), golyze);
+      });
+
+      for (const [title, name, script] of [
+        ['does not hold up the next one while it is checked', 'checked', `${background}; exec sleep 1000`],
+        [
+          'does not hold up the next one while it starts',
+          'starting',
+          `[ "$2" ] || { ${background}; exec sleep 1000; }`,
+        ],
+      ]) {
+        test(title, async () => {
+          await setPath(program(name, script));
+          await sleep(2000);
+          const binary = install(path.join(files.dir, `after-${name}`, 'golyze'));
+          await replaced(() => setPath(binary), binary);
+        });
+      }
+
+      test('is told when it ends before the server is ready', async () => {
+        const file = program('gone', `[ "$2" ] || { ${background}; exit 3; }`);
+        await setPath(file);
+        await waitFor(() => messages.length > 0, 'a message');
+        await sleep(1000);
+        assert.deepEqual(messages, [`${file} lsp did not start.`]);
+      });
     });
 
     test('that is removed leaves the one on the PATH', async () => {

@@ -1,9 +1,27 @@
-import { execFile } from 'node:child_process';
+import { type ChildProcess, execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import * as vscode from 'vscode';
+
+/** How long the output of a program that has ended may still be read. */
+const drain = 1000;
+
+/**
+ * Closes the output of a program soon after it has ended. A process that it left
+ * in the background holds the pipes open, and neither execFile nor the language
+ * client learns of the end before they close.
+ */
+export function closeAfterExit(child: ChildProcess): void {
+  child.once('exit', () => {
+    const late = setTimeout(() => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    }, drain);
+    child.once('close', () => clearTimeout(late));
+  });
+}
 
 /** Why there is no golyze to run, as a message for the user. */
 export class Unusable extends Error {}
@@ -108,5 +126,6 @@ async function whyNot(binary: string, cwd: string, signal: AbortSignal): Promise
       }
     });
     child.stdin?.end();
+    closeAfterExit(child);
   });
 }

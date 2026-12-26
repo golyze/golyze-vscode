@@ -13,7 +13,7 @@ import {
   ShowMessageNotification,
   State,
 } from 'vscode-languageclient/node';
-import { findBinary, Unusable } from './binary';
+import { closeAfterExit, findBinary, Unusable } from './binary';
 import { moduleAbove } from './module';
 
 /** How long a server may take to end by itself. */
@@ -276,6 +276,7 @@ class Client extends LanguageClient {
     this.log.info(`Starting ${this.binary} lsp in ${cwd}`);
     const child = spawn(this.binary, ['lsp'], { cwd });
     this.processes.add(child);
+    closeAfterExit(child);
     child.on('error', (error) => this.log.error(error));
     child.on('exit', (code, signal) => {
       this.processes.delete(child);
