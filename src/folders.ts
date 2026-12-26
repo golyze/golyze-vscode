@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { labelOf, shortPathOf } from './label';
+import { asText, showError, showInformation } from './message';
 import { liesIn, ownerOf, realOwnerOf } from './module';
 import { FolderServer } from './server';
 
@@ -145,7 +146,7 @@ export class FolderServers implements vscode.Disposable {
   private nextGroup(): vscode.WorkspaceFolder[] {
     const folders = this.stillPending([...this.pending.values()].filter((folder) => this.unasked.has(folder)));
     let count = 1;
-    while (count < folders.length && questionAbout(folders.slice(0, count + 1)).length <= longestMessage) {
+    while (count < folders.length && asText(questionAbout(folders.slice(0, count + 1))).length <= longestMessage) {
       count++;
     }
     this.unasked = new Set(folders.slice(count));
@@ -164,7 +165,7 @@ export class FolderServers implements vscode.Disposable {
 
   private async askAbout(folders: vscode.WorkspaceFolder[]): Promise<void> {
     const start = 'Start';
-    const answer = await vscode.window.showInformationMessage(questionAbout(folders), start);
+    const answer = await showInformation(questionAbout(folders), start);
     if (answer === start) {
       this.serve(this.stillPending(folders));
     }
@@ -241,7 +242,7 @@ export class FolderServers implements vscode.Disposable {
       .map(([problem, names]) => (several ? `golyze did not start in ${names.join(', ')}: ${problem}` : problem))
       .join(' ');
     const show = 'Show Installation';
-    if ((await vscode.window.showErrorMessage(message, show)) === show) {
+    if ((await showError(message, show)) === show) {
       await vscode.env.openExternal(vscode.Uri.parse(installation));
     }
   }

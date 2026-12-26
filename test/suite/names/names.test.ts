@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
@@ -16,6 +16,14 @@ const missing = path.join(files.dir, 'nowhere', 'golyze');
 function add(...dirs: string[]): void {
   const count = vscode.workspace.workspaceFolders?.length ?? 0;
   assert.ok(vscode.workspace.updateWorkspaceFolders(count, 0, ...dirs.map((dir) => ({ uri: vscode.Uri.file(dir) }))));
+}
+
+/** Removes the folders from an index on. */
+async function removeFrom(index: number): Promise<void> {
+  const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
+  const count = (vscode.workspace.workspaceFolders?.length ?? 0) - index;
+  assert.ok(vscode.workspace.updateWorkspaceFolders(index, count));
+  await removed;
 }
 
 /** Checks for the messages, and forgets them. */
@@ -93,14 +101,6 @@ suite('many folders added at once', () => {
     return `golyze can run code of ${paths}, such as ${dirs.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
   }
 
-  /** Removes the folders from an index on. */
-  async function removeFrom(index: number): Promise<void> {
-    const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
-    const count = (vscode.workspace.workspaceFolders?.length ?? 0) - index;
-    assert.ok(vscode.workspace.updateWorkspaceFolders(index, count));
-    await removed;
-  }
-
   /** Checks for the messages, and that no other follows when it would be its turn. */
   async function toldOnly(...expected: string[]): Promise<void> {
     await waitFor(() => messages.length >= expected.length, 'a message');
@@ -122,6 +122,20 @@ suite('many folders added at once', () => {
     // The fifth still waits for an answer.
     await vscode.commands.executeCommand('golyze.restartServer');
     await told(question(many[4]));
+  });
+
+  test('are asked about in questions as long as the text that VS Code gets', async () => {
+    // Without the characters that keep the paths from being links, one question about all has 1000.
+    const links = ['a', 'b', 'c', 'd'].map((letter) => path.join(home, `[${letter}](file:b)`));
+    [0, 1, 2].forEach((index) => (links[index] += 'x'.repeat(220)));
+    links[3] += 'x'.repeat(1000 - question(...links).length);
+    links.forEach((dir) => mkdirSync(dir, { recursive: true }));
+    assert.equal(question(...links).length, 1000);
+    add(...links);
+    await told(
+      question(...links.slice(0, 3)).replaceAll('](', ']\u200b('),
+      question(links[3]).replaceAll('](', ']\u200b('),
+    );
   });
 
   test('are asked about alone when the path is too long for a question', async () => {
@@ -154,5 +168,48 @@ suite('many folders added at once', () => {
     await told(question(...many.slice(0, 4)));
     await vscode.commands.executeCommand('golyze.restartServer');
     await toldOnly(question(...many.slice(0, 4)), question(many[4]));
+  });
+});
+
+suite('a folder whose path has the form of a link', () => {
+  // VS Code would show "a", with a link to file:b.
+  const module = path.join(home, '[a](file:b)');
+  const part = path.join(module, 'part');
+  const shown = '[a]\u200b(file:b)';
+
+  suiteSetup(() => {
+    mkdirSync(part, { recursive: true });
+    writeFileSync(path.join(module, 'go.mod'), 'module example.com/a\n\ngo 1.24\n');
+    copyFileSync(path.join(root, 'first', 'golyze.yaml'), path.join(module, 'golyze.yaml'));
+    writeFileSync(path.join(part, 'part.go'), 'package part\n');
+  });
+
+  setup(() => removeFrom(2));
+
+  test('is asked about by its whole path', async () => {
+    add(module);
+    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
+  });
+
+  test('is named in full when golyze does not start there', async () => {
+    answerNext('Start');
+    add(module);
+    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
+    await vscode.workspace
+      .getConfiguration('golyze', vscode.Uri.file(module))
+      .update('path', missing, vscode.ConfigurationTarget.WorkspaceFolder);
+    await waitFor(() => messages.length > 0, 'a message');
+    const [message] = messages.splice(0);
+    assert.ok(message.startsWith(`golyze did not start in ${shown}: `), message);
+  });
+
+  test('is named in full as the root of a module', async () => {
+    answerNext('Start');
+    add(part);
+    await told(`golyze can run code of ~/${shown}/part, such as its Go rules. Start it there?`);
+    await open(path.join(part, 'part.go'));
+    await told(
+      `golyze needs the root of the module, ${path.join(home, shown)}, and does not check the files that belong to it in ${path.join(home, shown, 'part')}.`,
+    );
   });
 });
