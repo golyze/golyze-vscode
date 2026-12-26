@@ -1,0 +1,8 @@
+{
+  "name": "golyze-test-host",
+  "publisher": "golyze",
+  "version": "0.0.0",
+  "engines": {
+    "vscode": "^1.91.0"
+  }
+}
