@@ -33,6 +33,8 @@ const windows: Record<string, Pick<SuiteRun, 'suites'> & Partial<SuiteRun>> = {
   closing: { suites: ['closing'], ended: noServerIsLeft },
   missing: { suites: ['missing'], withoutGolyze: true },
   module: { suites: ['module'], folder: 'greet' },
+  configured: { suites: ['configured'], folder: 'greet' },
+  outside: { suites: ['outside'], workspace: 'folders', folder: 'two.code-workspace' },
   trust: { suites: ['trust'], restricted: true },
   parity: { suites: ['parity'], workspace: 'parity' },
   fixall: {

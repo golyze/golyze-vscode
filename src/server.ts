@@ -15,7 +15,7 @@ import {
   State,
 } from 'vscode-languageclient/node';
 import { closeAfterExit, findBinary, Unusable } from './binary';
-import { moduleAbove } from './module';
+import { type OutsideModule, outsideModule } from './module';
 
 /** How long a server may take to end by itself. */
 const patience = 5000;
@@ -48,6 +48,8 @@ export class FolderServer {
     private readonly log: vscode.LogOutputChannel,
     /** Tells whether the Go files in a directory belong to this folder. */
     private readonly owns: (dir: string) => boolean,
+    /** Returns the open folder whose server checks a module, if one does. */
+    private readonly checkedFrom: (root: string) => string | undefined,
   ) {}
 
   /**
@@ -124,7 +126,7 @@ export class FolderServer {
   }
 
   private async start(binary: string, signal: AbortSignal): Promise<void> {
-    const client = new Client(binary, this.folder, this.log, this.owns, (document) => this.opened(document));
+    const client = new Client(binary, this.folder, this.log, this.owns, (documents) => this.tellUnchecked(documents));
     this.client = client;
     signal.addEventListener('abort', () => void client.end());
     if (!signal.aborted) {
@@ -132,21 +134,44 @@ export class FolderServer {
     }
   }
 
-  private opened(document: vscode.TextDocument): void {
-    const root = moduleAbove(this.folder.uri.fsPath, document.uri.fsPath);
-    if (root !== undefined && !this.toldModules.has(root)) {
-      this.toldModules.add(root);
-      void this.tellModule(root);
+  /** Tells once about each module of the documents that golyze does not check from this folder. */
+  private tellUnchecked(documents: readonly vscode.TextDocument[]): void {
+    for (const document of documents) {
+      const module = outsideModule(this.folder.uri.fsPath, path.dirname(document.uri.fsPath));
+      if (module !== undefined && !this.toldModules.has(module.root)) {
+        this.toldModules.add(module.root);
+        void (module.link === undefined ? this.tellAbove(module) : this.tellLinked(module));
+      }
     }
   }
 
-  private async tellModule(root: string): Promise<void> {
+  private async tellAbove({ root }: OutsideModule): Promise<void> {
     const message = `golyze needs the root of the module, ${root}, and does not check the files that belong to it in ${this.folder.uri.fsPath}.`;
-    this.log.warn(message);
-    const open = 'Open Module Root';
-    if ((await vscode.window.showWarningMessage(message, open)) === open) {
+    if (await this.offerRoot(message)) {
       await vscode.commands.executeCommand('vscode.openFolder', this.folder.uri.with({ path: root }));
     }
+  }
+
+  private async tellLinked({ root, link }: OutsideModule): Promise<void> {
+    const message = `golyze does not check the module ${root} through the link ${link}, which leads out of the folder.`;
+    const from = this.checkedFrom(root);
+    if (from !== undefined) {
+      const open = `${message} Open its files from the folder ${from}, which is open too.`;
+      this.log.warn(open);
+      await vscode.window.showWarningMessage(open);
+    } else if (await this.offerRoot(`${message} Open the root of the module to check it.`)) {
+      // The folder of this window is checked, and stays open.
+      await vscode.commands.executeCommand('vscode.openFolder', this.folder.uri.with({ path: root }), {
+        forceNewWindow: true,
+      });
+    }
+  }
+
+  /** Shows a message, and returns whether the user wants to open the root of the module. */
+  private async offerRoot(message: string): Promise<boolean> {
+    this.log.warn(message);
+    const open = 'Open Module Root';
+    return (await vscode.window.showWarningMessage(message, open)) === open;
   }
 }
 
@@ -166,7 +191,8 @@ class Client extends LanguageClient {
     private readonly folder: vscode.WorkspaceFolder,
     private readonly log: vscode.LogOutputChannel,
     private readonly owns: (dir: string) => boolean,
-    opened: (document: vscode.TextDocument) => void,
+    /** Looks for modules that golyze does not check among files that the server has. */
+    private readonly tellUnchecked: (documents: readonly vscode.TextDocument[]) => void,
   ) {
     const options: LanguageClientOptions = {
       // A pattern relative to the folder needs no escaping of its path.
@@ -204,7 +230,7 @@ class Client extends LanguageClient {
             this.given.add(document.uri.toString());
             this.dirs.add(dir);
             await next(document);
-            opened(document);
+            this.tellUnchecked([document]);
           }
         },
         didChange: async (event, next) => {
@@ -215,6 +241,9 @@ class Client extends LanguageClient {
         didSave: async (document, next) => {
           if (this.has(document)) {
             await next(document);
+            // A golyze.yaml can apply by now. golyze says nothing about a link
+            // that it takes for a directory of the module which has it.
+            this.tellUnchecked([document]);
           }
         },
         didClose: async (document, next) => {
@@ -321,10 +350,12 @@ class Client extends LanguageClient {
   }
 
   private show(type: MessageType, message: string): void {
-    // How to trust a directory in a client's settings, which this one does
-    // itself. FolderServer tells about a module that lies above the folder.
+    // It says how to trust a module in a client's settings, which this one does
+    // itself. golyze sends it once a golyze.yaml applies to a file of the module,
+    // which can be long after the file was opened.
     if (message.includes('initializationOptions')) {
       this.log.info(message);
+      this.tellUnchecked(vscode.workspace.textDocuments.filter((document) => this.has(document)));
       return;
     }
     switch (type) {
