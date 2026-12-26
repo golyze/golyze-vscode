@@ -12,7 +12,17 @@ The extension runs the golyze that you have installed. It includes none and down
 
 ## Install and update
 
-The extension is not on the Marketplace yet. Each [release](https://github.com/golyze/golyze-vscode/releases) has one file, `golyze.vsix`, for all platforms:
+Install [golyze](https://marketplace.visualstudio.com/items?itemName=golyze.golyze) from the Marketplace, in the Extensions view or with this command. VS Code then updates it by itself.
+
+```sh
+code --install-extension golyze.golyze
+```
+
+For WSL, SSH or a container, run the command in the terminal of the VS Code window that is connected to it.
+
+### From a file
+
+Each [release](https://github.com/golyze/golyze-vscode/releases) has the same file as the Marketplace, `golyze.vsix`, for all platforms:
 
 ```sh
 curl -fLO https://github.com/golyze/golyze-vscode/releases/latest/download/golyze.vsix
@@ -28,8 +38,6 @@ gh attestation verify golyze.vsix --repo golyze/golyze-vscode \
 ```
 
 VS Code does not update an extension that was installed from a file. To update it, download and install the file again, then reload the open windows with the command "Developer: Reload Window".
-
-For WSL, SSH or a container, run the commands in the terminal of the VS Code window that is connected to it.
 
 If your shell has no `code` command, run "Extensions: Install from VSIX..." from the Command Palette and choose the downloaded file.
 
