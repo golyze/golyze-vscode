@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
@@ -103,6 +103,21 @@ suite('a golyze that fails in one of several folders', () => {
     await toldOnly(crashed, since);
   });
 
+  test('is told only about the crashes when golyze ends before it is written to', async () => {
+    const golyze = path.join(files.dir, 'replaced', 'golyze');
+    const before = serverStarts().length;
+    await setSecondPath(install(golyze));
+    const server = await waitForServer(before);
+    await waitForFinding(document.uri);
+    const since = log().length;
+    // A native program ends so soon that the client writes to a closed pipe, which
+    // it takes for an error of the connection.
+    rmSync(golyze);
+    copyFileSync('/usr/bin/false', golyze);
+    process.kill(server.pid, 'SIGKILL');
+    await toldOnly(crashed, since);
+  });
+
   test('is told that it did not start when no process can be started again', async () => {
     const golyze = path.join(files.dir, 'removed', 'golyze');
     const before = serverStarts().length;
@@ -121,7 +136,7 @@ suite('a golyze that fails in one of several folders', () => {
     const since = log().length;
     const file = await crashThen(
       'refusing',
-      `{ echo $$ >'${pid}'; sleep 0.5; printf 'Content-Length: %s\\r\\n\\r\\n%s' ${answer.length} '${answer}'; exec sleep 100; }`,
+      `{ echo $$ >'${pid}'; sleep 0.5; printf 'Content-Length: %s\\r\\n\\r\\n%s' ${answer.length} '${answer}'; sleep 0.2; printf 'Content-Type: x\\r\\n\\r\\n'; exec sleep 100; }`,
     );
     await toldOnly(`${file} lsp did not start in second.`, since);
     await waitFor(() => !isRunning(Number(readFileSync(pid, 'utf8'))), 'the end of the server');

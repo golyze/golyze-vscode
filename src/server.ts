@@ -225,8 +225,12 @@ class Client extends LanguageClient {
       errorHandler: {
         error: async (error, message, count) => {
           const result = await this.crashes.error(error, message, count);
-          if (this.state !== State.Starting || result.action !== ErrorAction.Shutdown) {
+          if (this.state === State.Running) {
             return result;
+          }
+          // closed() or tellIfGivenUp() tells about a restart that fails.
+          if (this.state !== State.Starting || result.action !== ErrorAction.Shutdown) {
+            return { ...result, handled: true };
           }
           // stop() fails while the client starts, which would leave start() pending.
           // The end of the output makes it fail. After a restart of the client
