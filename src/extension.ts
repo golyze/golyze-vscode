@@ -1,35 +1,23 @@
 import * as vscode from 'vscode';
-import { FolderServer } from './server';
+import { FolderServers } from './folders';
 
-let server: FolderServer | undefined;
+let servers: FolderServers | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
   const log = vscode.window.createOutputChannel('golyze', { log: true });
   context.subscriptions.push(
     log,
     vscode.commands.registerCommand('golyze.restartServer', async () => {
-      if (server) {
-        await server.restart();
+      if (servers?.size) {
+        await servers.restart();
       } else {
         void vscode.window.showInformationMessage('golyze checks the files of a trusted folder. Open one first.');
       }
     }),
   );
-  const folder = vscode.workspace.workspaceFolders?.[0];
-  if (!folder) {
-    return;
-  }
   const begin = () => {
-    const started = new FolderServer(folder, log);
-    server = started;
-    context.subscriptions.push(
-      vscode.workspace.onDidChangeConfiguration((event) => {
-        if (event.affectsConfiguration('golyze.path', folder)) {
-          void started.restart();
-        }
-      }),
-    );
-    void started.restart();
+    servers = new FolderServers(log);
+    context.subscriptions.push(servers);
   };
   // VS Code does not enable the extension in Restricted Mode, unless the user's
   // extensions.supportUntrustedWorkspaces says so.
@@ -41,5 +29,5 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): Promise<void> | undefined {
-  return server?.stop();
+  return servers?.stop();
 }

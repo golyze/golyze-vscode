@@ -22,9 +22,14 @@ The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VER
 
 - `test/harness` downloads VS Code and starts it with a new profile and a copy of a directory of `test/fixtures`. A new kind of run calls `runSuite` from there.
 - `test/suite` holds the tests, which run inside VS Code with Mocha. `runSuite` takes the directories of `test/suite` to run.
+- A window with several folders opens a `.code-workspace` file of `test/fixtures/folders`. A test adds and removes folders only after the first one: another first folder restarts the extensions, and the tests with them.
 - The golyze on the `PATH` of a window is a script that notes each start and then becomes golyze. `test/suite/golyze.ts` reads these notes, so that a test can say which binary was started, and that none was.
 - `test/suite/parity` and `test/suite/fixall` compare what VS Code shows and fixes with `golyze run` on `test/fixtures/parity`. It places the findings of `golyze run` as the documentation of `golyze lsp` says.
 - `test/suite/messages.ts` notes the messages of the extension. It works only when the extension is loaded from this directory, so leave it out of the suites that `test/runVsix.ts` runs.
+
+## Trust
+
+golyze can run code of a repository, so it starts only in folders that the user trusts, and gets no other directory as `trusted`. A folder that is added to an open window starts nothing until the user has confirmed it in the question of `src/folders.ts`, unless it lies in one that has a server. The extension is therefore active from the start of each trusted window, to know which folders were added, and starts nothing before a Go file is open. Do not replace the question with `vscode.workspace.isTrusted`: when the user does not trust an added folder, VS Code adds it all the same, and `isTrusted` stays true until the extensions end, which a debug session holds up.
 
 ## GitHub Actions
 

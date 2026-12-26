@@ -3,7 +3,7 @@
 import { golyzeBinaries } from './harness/golyze';
 import { downloadVSCode, root, runSuite, type SuiteRun, withTempDir } from './harness/vscode';
 
-const windows: Record<string, Pick<SuiteRun, 'suites' | 'folder' | 'withoutGolyze' | 'restricted'> & { workspace?: string; settings?: Record<string, unknown> }> = {
+const windows: Record<string, Pick<SuiteRun, 'suites'> & Partial<SuiteRun>> = {
   activation: { suites: ['activation', 'findings'] },
   server: { suites: ['server'] },
   missing: { suites: ['missing'], withoutGolyze: true },
@@ -15,6 +15,8 @@ const windows: Record<string, Pick<SuiteRun, 'suites' | 'folder' | 'withoutGolyz
     workspace: 'parity',
     settings: { 'editor.codeActionsOnSave': { 'source.fixAll.golyze': 'explicit' } },
   },
+  folders: { suites: ['folders'], workspace: 'folders', folder: 'two.code-workspace' },
+  unusable: { suites: ['unusable'], workspace: 'folders', folder: 'three.code-workspace', withoutGolyze: true },
 };
 
 async function main(): Promise<void> {

@@ -1,0 +1,191 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import * as vscode from 'vscode';
+import { innermost, ownerOf } from './module';
+import { FolderServer } from './server';
+
+const installation = 'https://github.com/golyze/golyze#installation';
+
+/** How long the message about one folder waits for the golyze of another. */
+const patience = 10_000;
+
+function foldersOnDisk(): vscode.WorkspaceFolder[] {
+  return (vscode.workspace.workspaceFolders ?? []).filter(({ uri }) => uri.scheme === 'file');
+}
+
+function keyOf(folder: vscode.WorkspaceFolder): string {
+  return folder.uri.toString();
+}
+
+function isGo(document: vscode.TextDocument): boolean {
+  return document.languageId === 'go';
+}
+
+/**
+ * The servers of all folders of the window. It has to exist from the start of the
+ * window, to know which folders were added later, and does nothing else until a
+ * Go file is open.
+ */
+export class FolderServers implements vscode.Disposable {
+  /** By the URI of the folder. */
+  private servers = new Map<string, FolderServer>();
+  /** The added folders in which the user has not let golyze start. */
+  private pending = new Map<string, vscode.WorkspaceFolder>();
+  private readonly subscriptions: vscode.Disposable[];
+  /** Whether a Go file was open. */
+  private running = false;
+
+  constructor(private readonly log: vscode.LogOutputChannel) {
+    // Which folder a module belongs to depends on where the go.mod files are.
+    const modules = vscode.workspace.createFileSystemWatcher('**/go.mod', false, true, false);
+    this.subscriptions = [
+      modules,
+      modules.onDidCreate(() => this.serve([])),
+      modules.onDidDelete(() => this.serve([])),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this.update()),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        const changed = [...this.servers.values()].filter(({ folder }) =>
+          event.affectsConfiguration('golyze.path', folder),
+        );
+        void this.start(changed);
+      }),
+      vscode.workspace.onDidOpenTextDocument((document) => {
+        if (!this.running && isGo(document)) {
+          void this.restart();
+        }
+      }),
+    ];
+    this.serve(foldersOnDisk());
+    if (vscode.workspace.textDocuments.some(isGo)) {
+      void this.restart();
+    }
+  }
+
+  dispose(): void {
+    vscode.Disposable.from(...this.subscriptions).dispose();
+  }
+
+  get size(): number {
+    return this.servers.size + this.pending.size;
+  }
+
+  /** Restarts all servers, and asks again about the folders that have none. */
+  restart(): Promise<void> {
+    this.running = true;
+    void this.ask([...this.pending.values()]);
+    return this.start([...this.servers.values()]);
+  }
+
+  async stop(): Promise<void> {
+    await Promise.all([...this.servers.values()].map((server) => server.stop()));
+  }
+
+  /** Follows a change of the folders that are open. */
+  private update(): void {
+    const folders = foldersOnDisk();
+    const open = new Set(folders.map(keyOf));
+    for (const [key, server] of this.servers) {
+      if (!open.has(key)) {
+        this.servers.delete(key);
+        void server.stop();
+      }
+    }
+    this.pending = new Map([...this.pending].filter(([key]) => open.has(key)));
+    const added = folders.filter((folder) => !this.servers.has(keyOf(folder)) && !this.pending.has(keyOf(folder)));
+    // VS Code trusts a folder with the one that it lies in.
+    const known = this.paths();
+    const nested = added.filter(({ uri }) => innermost(uri.fsPath, known) !== undefined);
+    const others = added.filter((folder) => !nested.includes(folder));
+    others.forEach((folder) => this.pending.set(keyOf(folder), folder));
+    this.serve(nested);
+    void this.ask(others);
+  }
+
+  /**
+   * Asks whether golyze may start in added folders. When the user has told VS Code
+   * that such a folder is not trusted, it is added all the same, and isTrusted
+   * stays true until the extensions end, which a debug session can hold up.
+   */
+  private async ask(folders: vscode.WorkspaceFolder[]): Promise<void> {
+    if (!this.running || folders.length === 0) {
+      return;
+    }
+    const names = folders.map(({ name }) => name).join(', ');
+    const message = `golyze can run code of ${names}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+    const start = 'Start';
+    const answer = await vscode.window.showInformationMessage(message, start);
+    if (answer === start) {
+      // The event of a removal comes later than the removal. A folder that was
+      // added again meanwhile is another object, and has a question of its own.
+      const open = foldersOnDisk().map(keyOf);
+      this.serve(folders.filter((folder) => open.includes(keyOf(folder)) && this.pending.get(keyOf(folder)) === folder));
+    }
+  }
+
+  /**
+   * Starts servers for folders. A server that was given files that belong to
+   * another one now, or lacks some of its own, starts again, since golyze goes on
+   * checking a module whose files were all closed.
+   */
+  private serve(folders: vscode.WorkspaceFolder[]): void {
+    const added = folders.map((folder) => new FolderServer(folder, this.log, (dir) => this.owns(folder, dir)));
+    for (const server of added) {
+      this.pending.delete(keyOf(server.folder));
+      this.servers.set(keyOf(server.folder), server);
+    }
+    void this.start([...this.servers.values()].filter((server) => added.includes(server) || server.isOutdated()));
+  }
+
+  private owns(folder: vscode.WorkspaceFolder, dir: string): boolean {
+    return ownerOf(dir, this.paths()) === folder.uri.fsPath;
+  }
+
+  /** The folders that have a server. */
+  private paths(): string[] {
+    return [...this.servers.values()].map((server) => server.folder.uri.fsPath);
+  }
+
+  /** Starts servers, and tells in one message which have no golyze to run. */
+  private async start(servers: FolderServer[]): Promise<void> {
+    if (!this.running) {
+      return;
+    }
+    const problems = new Map<FolderServer, string>();
+    const tell = () => {
+      const names = new Map<string, string[]>();
+      for (const server of servers) {
+        const problem = problems.get(server);
+        if (problem !== undefined) {
+          names.set(problem, [...(names.get(problem) ?? []), server.folder.name]);
+        }
+      }
+      problems.clear();
+      if (names.size > 0) {
+        void this.tellUnusable(names);
+      }
+    };
+    const all = Promise.all(
+      servers.map(async (server) => {
+        const problem = await server.restart();
+        if (problem !== undefined) {
+          problems.set(server, problem);
+        }
+      }),
+    );
+    await Promise.race([all, sleep(patience)]);
+    tell();
+    await all;
+    tell();
+    await Promise.all(servers.map((server) => server.settled()));
+  }
+
+  private async tellUnusable(problems: Map<string, string[]>): Promise<void> {
+    const several = this.size > 1;
+    const message = [...problems]
+      .map(([problem, names]) => (several ? `golyze did not start in ${names.join(', ')}: ${problem}` : problem))
+      .join(' ');
+    const show = 'Show Installation';
+    if ((await vscode.window.showErrorMessage(message, show)) === show) {
+      await vscode.env.openExternal(vscode.Uri.parse(installation));
+    }
+  }
+}

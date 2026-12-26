@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -11,6 +11,7 @@ import {
   folder,
   install,
   isRunning,
+  log,
   onPath,
   processes,
   serverStarts,
@@ -172,12 +173,6 @@ suite('server', () => {
   });
 
   test('the log has the binary that was started, and what the server says', async () => {
-    const logs = path.join(files.dir, 'user', 'logs');
-    const log = () =>
-      readdirSync(logs, { recursive: true, encoding: 'utf8' })
-        .filter((file) => path.basename(file) === 'golyze.log')
-        .map((file) => readFileSync(path.join(logs, file), 'utf8'))
-        .join('');
     await waitFor(() => log().includes(`golyze checked ${folder().uri.fsPath}`), 'the log of a check');
     assert.ok(log().includes(`Starting ${onPath} lsp in ${folder().uri.fsPath}`), log());
   });
