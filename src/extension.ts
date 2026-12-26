@@ -1,12 +1,14 @@
 import * as vscode from 'vscode';
 import { FolderServers } from './folders';
+import { endBeforeClosing } from './server';
 
 let servers: FolderServers | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
+  // Not one of context.subscriptions: VS Code disposes those while deactivate
+  // still ends the servers, and a write to a disposed channel throws.
   const log = vscode.window.createOutputChannel('golyze', { log: true });
   context.subscriptions.push(
-    log,
     vscode.commands.registerCommand('golyze.restartServer', async () => {
       if (servers?.size) {
         await servers.restart();
@@ -28,6 +30,7 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 }
 
-export function deactivate(): Promise<void> | undefined {
-  return servers?.stop();
+export async function deactivate(): Promise<void> {
+  // stop() comes first: it keeps further servers from starting.
+  await Promise.all([servers?.stop(), endBeforeClosing()]);
 }
