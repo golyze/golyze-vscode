@@ -1,7 +1,10 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
+import { type Binaries, recorder } from './golyze';
 
 // The compiled file is out/test/harness/vscode.js.
 export const root = path.resolve(__dirname, '../../..');
@@ -42,36 +45,88 @@ export interface SuiteRun {
   suites: string[];
   /** The directory of test/fixtures to open. Tests get a copy they may edit. */
   workspace: string;
+  /** The directory of the workspace to open instead of all of it. */
+  folder?: string;
   extensionDevelopmentPath: string;
   /** Defaults to an empty directory. */
   extensionsDir?: string;
+  binaries: Binaries;
+  /** Leaves golyze out of the PATH, which has a recorder of it otherwise. */
+  withoutGolyze?: boolean;
+  /** Opens the workspace in Restricted Mode. */
+  restricted?: boolean;
   env?: Record<string, string>;
 }
 
-// The chat features watch the real home directory, past the temporary profile.
 const userSettings = {
+  // The chat features watch the real home directory, past the temporary profile.
   'chat.disableAIFeatures': true,
   'telemetry.telemetryLevel': 'off',
+  'security.workspace.trust.startupPrompt': 'never',
 };
 
 /** Starts VS Code with an empty profile and runs the suites in it. */
 export async function runSuite(run: SuiteRun): Promise<void> {
-  await withTempDir(async (dir) => {
+  await withTempDir(async (temp) => {
+    // The temporary directory of macOS is a link, and processes see where it leads.
+    const dir = realpathSync(temp);
     const workspace = path.join(dir, 'ws');
     cpSync(path.join(fixtures, run.workspace), workspace, { recursive: true });
     const user = path.join(dir, 'user', 'User');
     mkdirSync(user, { recursive: true });
     writeFileSync(path.join(user, 'settings.json'), JSON.stringify(userSettings));
+    const files: TestFiles = { ...run.binaries, dir, log: path.join(dir, 'starts') };
+    if (!run.withoutGolyze) {
+      recorder(path.join(dir, 'path', 'golyze'), files.current, files.log);
+    }
+    const debugPort = run.restricted ? await freePort() : undefined;
     await runTests({
       vscodeExecutablePath: run.executable,
       extensionDevelopmentPath: run.extensionDevelopmentPath,
       extensionTestsPath: path.join(root, 'out', 'test', 'suite', 'index.js'),
-      extensionTestsEnv: { ...run.env, GOLYZE_TEST_SUITES: run.suites.join(',') },
+      extensionTestsEnv: {
+        ...run.env,
+        ...goEnv(),
+        // Without a golyze that the machine has.
+        PATH: [path.join(dir, 'path'), path.join(goEnv().GOROOT, 'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
+        GOLYZE_TEST_FILES: JSON.stringify(files),
+        GOLYZE_TEST_SUITES: run.suites.join(','),
+        ...(debugPort && { GOLYZE_TEST_DEBUG_PORT: String(debugPort) }),
+      },
+      enableWorkspaceTrust: run.restricted,
       launchArgs: [
-        workspace,
+        path.join(workspace, run.folder ?? ''),
         `--user-data-dir=${path.join(dir, 'user')}`,
         `--extensions-dir=${run.extensionsDir ?? path.join(dir, 'ext')}`,
+        // Else VS Code takes the PATH of a login shell.
+        '--force-disable-user-env',
+        ...(debugPort ? [`--remote-debugging-port=${debugPort}`] : []),
       ],
+    });
+  });
+}
+
+/** What GOLYZE_TEST_FILES tells the suites. */
+export interface TestFiles extends Binaries {
+  /** A directory of the window, which it may write to. */
+  dir: string;
+  /** Where the recorders note their starts. */
+  log: string;
+}
+
+/** Keeps the caches of Go for suites that change the home directory. */
+function goEnv(): Record<'GOROOT' | 'GOCACHE' | 'GOMODCACHE', string> {
+  const names = ['GOROOT', 'GOCACHE', 'GOMODCACHE'];
+  return JSON.parse(execFileSync('go', ['env', '-json', ...names], { encoding: 'utf8' })) as ReturnType<typeof goEnv>;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => resolve(port));
     });
   });
 }

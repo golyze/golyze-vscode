@@ -19,9 +19,9 @@ export async function open(file: string): Promise<vscode.TextDocument> {
 }
 
 /** Polls until condition holds, and fails after 30 seconds. */
-export async function waitFor(condition: () => boolean, what: string): Promise<void> {
+export async function waitFor(condition: () => boolean | Promise<boolean>, what: string): Promise<void> {
   const deadline = Date.now() + 30_000;
-  while (!condition()) {
+  while (!(await condition())) {
     assert.ok(Date.now() < deadline, `timed out waiting for ${what}`);
     await sleep(100);
   }
