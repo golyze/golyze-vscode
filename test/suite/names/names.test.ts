@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
@@ -20,8 +20,11 @@ function add(...dirs: string[]): void {
 
 /** Removes the folders from an index on. */
 async function removeFrom(index: number): Promise<void> {
-  const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
   const count = (vscode.workspace.workspaceFolders?.length ?? 0) - index;
+  if (count === 0) {
+    return;
+  }
+  const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
   assert.ok(vscode.workspace.updateWorkspaceFolders(index, count));
   await removed;
 }
@@ -397,19 +400,61 @@ suite('a folder whose path would look like something else', () => {
     await waitFor(() => log().includes(`the root of the module, ${module}, and`), 'the path in the log');
   });
 
-  test('is not taken for two as the root of a module', async () => {
-    const outer = path.join(home, 'm, ~');
-    mkdirSync(path.join(outer, 'part'), { recursive: true });
-    for (const file of ['go.mod', 'golyze.yaml', path.join('part', 'part.go')]) {
-      copyFileSync(path.join(module, file), path.join(outer, file));
+  suite('and has a module, which is not taken for two', () => {
+    const outer = path.join(home, 'm", "~');
+    const outerShown = `"${path.join(home, 'm\\u{22}, \\u{22}~')}"`;
+
+    suiteSetup(() => {
+      mkdirSync(path.join(outer, 'part'), { recursive: true });
+      for (const file of ['go.mod', 'golyze.yaml', path.join('part', 'part.go')]) {
+        copyFileSync(path.join(module, file), path.join(outer, file));
+      }
+    });
+
+    /** Checks for a message about the module, and that the log has the same with the paths as they are. */
+    async function toldAndLogged(text: (outer: string, other: string) => string, other: string): Promise<void> {
+      await told(text(outerShown, `"${other.replaceAll('"', '\\u{22}')}"`));
+      await waitFor(() => log().includes(text(outer, other)), 'the paths in the log');
     }
-    answerNext('Start');
-    add(path.join(outer, 'part'));
-    await told('golyze can run code of "~/m, ~/part", such as its Go rules. Start it there?');
-    await open(path.join(outer, 'part', 'part.go'));
-    await told(
-      `golyze needs the root of the module, "${outer}", and does not check the files that belong to it in "${path.join(outer, 'part')}".`,
-    );
+
+    test('when a part of it is open', async () => {
+      const inner = path.join(outer, 'part');
+      answerNext('Start');
+      add(inner);
+      await told('golyze can run code of "~/m\\u{22}, \\u{22}~/part", such as its Go rules. Start it there?');
+      await open(path.join(inner, 'part.go'));
+      await toldAndLogged(
+        (root, folder) =>
+          `golyze needs the root of the module, ${root}, and does not check the files that belong to it in ${folder}.`,
+        inner,
+      );
+    });
+
+    test('through a link in a folder', async () => {
+      const link = path.join(root, 'first', 'l, ~');
+      symlinkSync(outer, link);
+      await open(path.join(link, 'part', 'part.go'));
+      await toldAndLogged(
+        (root, at) =>
+          `golyze does not check the module ${root} through the link ${at}, which leads out of the folder. Open the root of the module to check it.`,
+        link,
+      );
+    });
+
+    test('when it is open as another folder', async () => {
+      answerNext('Start');
+      add(outer);
+      await told('golyze can run code of "~/m\\u{22}, \\u{22}~", such as its Go rules. Start it there?');
+      await waitFor(() => running().includes(outer), 'the server of the module');
+      const link = path.join(root, 'second', 'l, ~');
+      symlinkSync(outer, link);
+      await open(path.join(link, 'part', 'part.go'));
+      await toldAndLogged(
+        (root, at) =>
+          `Open its files from the folder ${root}, which is open too. golyze does not check the module ${root} through the link ${at}, which leads out of the folder.`,
+        link,
+      );
+    });
   });
 
   test('is named as it is in what golyze says, on one line', async () => {

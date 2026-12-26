@@ -45,6 +45,9 @@ export async function endBeforeClosing(): Promise<void> {
   await Promise.all([...running].map((child) => exited(child, closingPatience)));
 }
 
+/** A text about paths. The function writes them as the log or a message has them. */
+type TextOf = (write: (path: string) => string) => string;
+
 /** The golyze lsp of a workspace folder. */
 export class FolderServer {
   private client?: Client;
@@ -157,12 +160,14 @@ export class FolderServer {
   }
 
   private async tellAbove({ root }: OutsideModule): Promise<void> {
-    const message = `golyze needs the root of the module, ${quotedIfNeeded(root)}, and does not check the files that belong to it in ${quotedIfNeeded(this.folder.uri.fsPath)}.`;
+    const message: TextOf = (write) =>
+      `golyze needs the root of the module, ${write(root)}, and does not check the files that belong to it in ${write(this.folder.uri.fsPath)}.`;
     await this.tellOutside({ root, message });
   }
 
   private async tellLinked(root: string, link: string): Promise<void> {
-    const message = `golyze does not check the module ${quotedIfNeeded(root)} through the link ${quotedIfNeeded(link)}, which leads out of the folder.`;
+    const message: TextOf = (write) =>
+      `golyze does not check the module ${write(root)} through the link ${write(link)}, which leads out of the folder.`;
     // The folder of this window is checked, and stays open.
     await this.tellOutside({ root, message, offer: ' Open the root of the module to check it.', forceNewWindow: true });
   }
@@ -170,7 +175,7 @@ export class FolderServer {
   /** Offers to open the root of a module, unless an open folder has it checked already. */
   private async tellOutside(module: {
     root: string;
-    message: string;
+    message: TextOf;
     /** What to add to the message when the button is there. */
     offer?: string;
     forceNewWindow?: boolean;
@@ -178,10 +183,8 @@ export class FolderServer {
     const { root, message, offer = '', forceNewWindow = false } = module;
     const from = this.checkedFrom(root);
     if (from !== undefined) {
-      const open = `Open its files from the folder ${quotedIfNeeded(from)}, which is open too. ${message}`;
-      this.log.warn(open);
-      await showWarning(open);
-    } else if (await this.offerRoot(`${message}${offer}`)) {
+      await this.warn((write) => `Open its files from the folder ${write(from)}, which is open too. ${message(write)}`);
+    } else if (await this.offerRoot((write) => `${message(write)}${offer}`)) {
       await vscode.commands.executeCommand('vscode.openFolder', this.folder.uri.with({ path: root }), {
         forceNewWindow,
       });
@@ -189,10 +192,15 @@ export class FolderServer {
   }
 
   /** Shows a message, and returns whether the user wants to open the root of the module. */
-  private async offerRoot(message: string): Promise<boolean> {
-    this.log.warn(message);
+  private async offerRoot(message: TextOf): Promise<boolean> {
     const open = 'Open Module Root';
-    return (await showWarning(message, open)) === open;
+    return (await this.warn(message, open)) === open;
+  }
+
+  /** Logs a text with the paths as they are, and shows it. */
+  private warn(text: TextOf, ...buttons: string[]): Thenable<string | undefined> {
+    this.log.warn(text((path) => path));
+    return showWarning(text(quotedIfNeeded), ...buttons);
   }
 }
 
