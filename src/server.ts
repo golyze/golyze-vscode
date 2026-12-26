@@ -15,6 +15,7 @@ import {
   State,
 } from 'vscode-languageclient/node';
 import { closeAfterExit, findBinary, Unusable } from './binary';
+import { labelOf } from './label';
 import { type OutsideModule, outsideModule } from './module';
 
 /** How long a server may take to end by itself. */
@@ -227,8 +228,15 @@ class Client extends LanguageClient {
           });
           return { action: ErrorAction.Continue, handled: true };
         },
-        closed: () =>
-          this.started && !this.ended ? this.crashes.closed() : { action: CloseAction.DoNotRestart, handled: true },
+        closed: async () => {
+          if (!this.started || this.ended) {
+            return { action: CloseAction.DoNotRestart, handled: true };
+          }
+          const result = await this.crashes.closed();
+          // The default message has the name of the client, which all folders share.
+          const message = result.message?.replace('server crashed', () => `server${inFolder(folder)} crashed`);
+          return { ...result, message };
+        },
       },
       // begin() tells why there is no server.
       initializationFailedHandler: () => false,
@@ -291,8 +299,9 @@ class Client extends LanguageClient {
   }
 
   private async tellNotStarted(): Promise<void> {
+    const message = `${this.binary} lsp did not start${inFolder(this.folder)}.`;
     const show = 'Show Log';
-    if ((await vscode.window.showErrorMessage(`${this.binary} lsp did not start.`, show)) === show) {
+    if ((await vscode.window.showErrorMessage(message, show)) === show) {
       this.log.show();
     }
   }
@@ -347,7 +356,7 @@ class Client extends LanguageClient {
     child.on('exit', (code, signal) => {
       this.processes.delete(child);
       running.delete(child);
-      this.log.info(`${this.binary} lsp ended with ${signal ?? `exit code ${code}`}`);
+      this.log.info(`${this.binary} lsp ended with ${signal ?? `exit code ${code}`} in ${cwd}`);
     });
     try {
       await once(child, 'spawn');
@@ -379,6 +388,11 @@ class Client extends LanguageClient {
         void vscode.window.showInformationMessage(message);
     }
   }
+}
+
+/** " in <folder>" for a message, which needs it only when several folders are open. */
+function inFolder(folder: vscode.WorkspaceFolder): string {
+  return (vscode.workspace.workspaceFolders?.length ?? 0) > 1 ? ` in ${labelOf(folder)}` : '';
 }
 
 /** Tells whether there is no directory. One that cannot be looked at counts as there. */

@@ -41,6 +41,16 @@ suite('server', () => {
     messages.length = 0;
   });
 
+  /**
+   * Puts a file that the server does not check in front. VS Code asks the server
+   * of the file in front for code actions, and a server that dies during such a
+   * write is not restarted. main.go stays open in its own tab.
+   */
+  async function putAside(): Promise<void> {
+    const other = await vscode.workspace.openTextDocument(path.join(folder().uri.fsPath, 'go.mod'));
+    await vscode.window.showTextDocument(other, { preview: false });
+  }
+
   /** Calls change, and checks that a new server took the place of the last one. */
   async function replaced(change: () => Thenable<unknown>, binary: string): Promise<void> {
     const before = serverStarts();
@@ -182,6 +192,7 @@ suite('server', () => {
       const golyze = install(path.join(files.dir, 'relapsed', 'golyze'));
       const flag = path.join(files.dir, 'relapsed', 'started');
       const file = pretend('relapses', `{ [ ! -e '${flag}' ] || echo hello; touch '${flag}'; exec '${golyze}' lsp; }`);
+      await putAside();
       const before = serverStarts().length;
       await setPath(file);
       const server = await waitForServer(before);
@@ -189,6 +200,25 @@ suite('server', () => {
       process.kill(server.pid, 'SIGKILL');
       await waitFor(() => log().includes('The server will not be restarted'), 'the last restart');
       await waitFor(() => processes().length === 0, 'the end of the restarted servers');
+      await open('main.go');
+    });
+
+    test('of a server that crashes for good is told without the only folder', async () => {
+      await putAside();
+      let before = serverStarts().length;
+      await setPath(install(path.join(files.dir, 'crashing', 'golyze')));
+      // The client restarts it four times, and gives up at the fifth crash.
+      for (let crashes = 1; crashes <= 5; crashes++) {
+        const server = await waitForServer(before);
+        await waitForFinding(document.uri);
+        before = serverStarts().length;
+        process.kill(server.pid, 'SIGKILL');
+      }
+      await waitFor(() => messages.length > 0, 'a message');
+      assert.deepEqual(messages, [
+        'The golyze server crashed 5 times in the last 3 minutes. The server will not be restarted. See the output for more information.',
+      ]);
+      await open('main.go');
     });
 
     test('of a server that never answers does not hold up the next one', async () => {
