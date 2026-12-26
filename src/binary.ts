@@ -50,8 +50,10 @@ export async function findBinary(folder: vscode.WorkspaceFolder, signal: AbortSi
     typeof value === 'string' ? expand(value, cwd) : { binary: JSON.stringify(value), reason: 'it is not a string' };
   const problem = reason ?? (await whyNot(binary, cwd, signal));
   if (problem !== undefined) {
+    // Naming the folder here would give each one a text of its own, and the message
+    // that joins those of several folders would be cut off.
     throw new Unusable(
-      `golyze.path cannot be used in the folder ${cwd}. Value: ${JSON.stringify(value)}. ` +
+      `golyze.path cannot be used. Value: ${JSON.stringify(value)}. ` +
         `Path: ${binary}. Reason: ${problem}. ` +
         'It has to be an absolute path, or become one after ~/ at the start, ${userHome} and ${workspaceFolder} are replaced.',
     );

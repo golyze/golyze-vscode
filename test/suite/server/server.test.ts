@@ -104,7 +104,7 @@ suite('server', () => {
       await open('main.go');
       await sleep(1000);
       assert.deepEqual(messages, [
-        `golyze.path cannot be used in the folder ${folder().uri.fsPath}. ` +
+        `golyze.path cannot be used. ` +
           `Value: ${JSON.stringify(value)}. Path: ${binary}. Reason: ${reason}. ${forms}`,
       ]);
       assert.equal(serverStarts().length, before);

@@ -9,10 +9,11 @@ import { messages, record } from '../messages';
 const second = path.join(files.dir, 'ws', 'second');
 
 const noneOnPath = 'There is no golyze on the PATH. Install it, or set golyze.path.';
-const wrongPath =
-  `golyze.path cannot be used in the folder ${second}. Value: "\${workspaceFolder}/bin/golyze". ` +
-  `Path: ${second}/bin/golyze. Reason: there is no such file. ` +
+const forms =
   'It has to be an absolute path, or become one after ~/ at the start, ${userHome} and ${workspaceFolder} are replaced.';
+const wrongPath =
+  `golyze.path cannot be used. Value: "\${workspaceFolder}/bin/golyze". ` +
+  `Path: ${second}/bin/golyze. Reason: there is no such file. ${forms}`;
 
 suite('several folders without a golyze', () => {
   suiteSetup(record);
@@ -47,5 +48,20 @@ suite('several folders without a golyze', () => {
     await sleep(1000);
     assert.deepEqual(messages, []);
     assert.equal(new Set(serverStarts().map(({ cwd }) => cwd)).size, 3);
+  });
+
+  // VS Code cuts a long message off, so a reason for each folder would hide the last ones.
+  test('are given the reason once when they share it', async () => {
+    const file = path.join(files.dir, 'nowhere', 'golyze');
+    const setUserPath = (value: string | undefined) =>
+      vscode.workspace.getConfiguration('golyze').update('path', value, vscode.ConfigurationTarget.Global);
+    await setUserPath(file);
+    await waitFor(() => messages.length > 0, 'a message');
+    await sleep(1000);
+    assert.deepEqual(messages, [
+      `golyze did not start in first, third: golyze.path cannot be used. Value: "${file}". ` +
+        `Path: ${file}. Reason: there is no such file. ${forms}`,
+    ]);
+    await setUserPath(undefined);
   });
 });
