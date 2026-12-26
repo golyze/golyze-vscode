@@ -161,3 +161,15 @@ jobs:
           latest=false
           if [ "$newest" = "$TAG" ]; then latest=true; fi
           gh release edit "$TAG" --draft=false --latest="$latest"
+
+  marketplace:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh workflow run marketplace.yaml --ref main

@@ -1,0 +1,122 @@
+name: Marketplace
+
+# Publishes the file of the latest GitHub release on the Marketplace when that
+# has an older version. It builds nothing: it takes only a file that
+# publish.yaml has signed on main.
+on:
+  # The Marketplace trusts this file with the environment `release`, so renaming
+  # either needs a change of the policy of the publisher there.
+  #
+  # publish.yaml starts this. A workflow_run on Publish would never come: GitHub
+  # sends none for a run that GITHUB_TOKEN started.
+  workflow_dispatch:
+  # Tries again after a failure. This runs main's copy of the file, and never
+  # checks out the code of a pull request.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# A pull request from a fork's main branch gets here too. It has a group of its
+# own, so that it cannot take the place of a waiting publication.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.event || 'push' }}
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.compare.outputs.tag }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          # filterType 7 is the ID of an extension, and the flags ask for its
+          # newest version only.
+          published=$(curl -fsS --retry 3 --max-time 30 https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
+            -H 'Accept: application/json;api-version=7.2-preview.1' -H 'Content-Type: application/json' \
+            -d '{"filters":[{"criteria":[{"filterType":7,"value":"golyze.golyze"}]}],"flags":513}' |
+            jq -er '.results[0].extensions | arrays | if length == 0 then "none" else .[0].versions[0].version | strings end')
+          echo "latest release: $tag, Marketplace: $published"
+          # v0.0.1 was only for trying the release itself.
+          if [ "$tag" = v0.0.1 ] || [ "v$published" = "$tag" ]; then exit 0; fi
+          if [ "$published" != none ] && [ "$(printf '%s\n' "v$published" "$tag" | sort -V | tail -n 1)" != "$tag" ]; then
+            echo "::error::The Marketplace has $published, which is newer than the latest release $tag."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: check
+    if: needs.check.outputs.tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      attestations: read
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: mise.toml
+          package-manager-cache: false
+      # As in publish.yaml: no code of packages runs here except vsce's.
+      - run: npm ci --omit=dev --ignore-scripts --no-bin-links --allow-git=none
+      - name: Download and check the file of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern golyze.vsix
+          gh attestation verify golyze.vsix --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yaml" \
+            --source-ref refs/heads/main --deny-self-hosted-runners
+          # The signature does not name the version.
+          got=$(unzip -p golyze.vsix extension/package.json | jq -r '"\(.publisher).\(.name) v\(.version)"')
+          if [ "$got" != "golyze.golyze $TAG" ]; then
+            echo "::error::The file of the release $TAG is $got."
+            exit 1
+          fi
+      # A version that the Marketplace still checks is not public yet, so the
+      # job above does not see it.
+      - run: node node_modules/@vscode/vsce/vsce publish --oidc --skip-duplicate --packagePath golyze.vsix
+
+  # The Marketplace checks a version before it serves it, and tells only the
+  # publisher when it refuses one.
+  served:
+    needs: [check, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - name: Wait for the Marketplace and compare the file
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern golyze.vsix
+          url=https://marketplace.visualstudio.com/_apis/public/gallery/publishers/golyze/vsextensions/golyze/${TAG#v}/vspackage
+          for _ in $(seq 60); do
+            if curl -fsSL --compressed --max-time 30 -o served.vsix "$url"; then
+              cmp golyze.vsix served.vsix
+              echo "The Marketplace serves the file of $TAG."
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::The Marketplace does not serve $TAG after 30 minutes. Its mail to the publisher says whether it refused the version."
+          exit 1

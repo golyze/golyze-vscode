@@ -9,6 +9,9 @@ workflows:
         - 'actions/setup-go@v7.1.0'
         - 'jdx/mise-action@v5.6.2'
     '.github/workflows/daily.yaml': []
+    '.github/workflows/marketplace.yaml':
+        - 'actions/checkout@v6.0.2'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/pr-title.yaml':
         - 'golyze/release-action@v0.0.1'
     '.github/workflows/publish.yaml':
