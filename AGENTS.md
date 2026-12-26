@@ -16,7 +16,7 @@ The VS Code extension of [golyze](https://github.com/golyze/golyze), a Go linter
 - `npm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
 - `npm run package`, then `npm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
 
-The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `npm test -- server` runs only the window `server` of `test/runTests.ts`. CI runs them with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
+The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `npm test -- server` runs only the window `server` of `test/runTests.ts`. CI runs them on Linux, with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
 
 ## Dependencies
 
