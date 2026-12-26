@@ -5,10 +5,14 @@ import path from 'node:path';
 /** The last release without `golyze lsp`. */
 const withoutServer = 'v0.0.3';
 
+/** The first release with it, the oldest that the extension takes. */
+const oldest = 'v0.0.4';
+
 export interface Binaries {
   /** What GOLYZE_BINARY names, else the latest release. */
   current: string;
   withoutServer: string;
+  oldest: string;
 }
 
 /** Puts the binaries that the tests run into dir. */
@@ -16,6 +20,7 @@ export async function golyzeBinaries(dir: string): Promise<Binaries> {
   return {
     current: process.env.GOLYZE_BINARY || (await download('latest/download', path.join(dir, 'current'))),
     withoutServer: await download(`download/${withoutServer}`, path.join(dir, withoutServer)),
+    oldest: await download(`download/${oldest}`, path.join(dir, oldest)),
   };
 }
 
