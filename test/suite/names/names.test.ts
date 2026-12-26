@@ -370,6 +370,17 @@ suite('a folder whose path would look like something else', () => {
     assert.ok(message.includes(`Command failed: ${file} lsp --help. It has to be `), message);
   });
 
+  test('is named as it is in the first line of what its golyze says when it fails', async () => {
+    const file = path.join(module, 'fails');
+    writeFileSync(file, '#!/bin/sh\necho "$0: first" >&2\necho second >&2\nexit 1\n', { mode: 0o755 });
+    setPath(module, file);
+    await start();
+    await waitFor(() => messages.length > 0, 'a message');
+    const [message] = messages.splice(0);
+    assert.ok(message.includes(`failed there: ${path.join(home, shown)}/fails: first. It has to be `), message);
+    await waitFor(() => log().includes(`failed there: ${file}: first. It has to be `), 'the path in the log');
+  });
+
   test('is named as it is when its golyze cannot be started again', async () => {
     const binary = install(path.join(module, 'bin', 'golyze'));
     setPath(module, binary);

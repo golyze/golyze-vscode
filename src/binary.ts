@@ -107,6 +107,12 @@ async function notExecutable(file: string): Promise<string | undefined> {
   }
 }
 
+/** Returns the first line of a text. A line break in the path of the folder does not end it. */
+function firstLine(text: string, dir: string): string {
+  const end = text.replaceAll(dir, (path) => ' '.repeat(path.length)).indexOf('\n');
+  return end < 0 ? text : text.slice(0, end);
+}
+
 /** Returns why a binary cannot serve the folder, or undefined when it can. */
 async function whyNot(binary: string, cwd: string, signal: AbortSignal): Promise<string | undefined> {
   const reason = await notExecutable(binary);
@@ -123,8 +129,7 @@ async function whyNot(binary: string, cwd: string, signal: AbortSignal): Promise
       } else if (stderr.includes('unknown command "lsp"')) {
         resolve('it has no `golyze lsp`, which came with v0.0.4');
       } else {
-        const [first] = stderr.trim().split('\n');
-        resolve(`\`golyze lsp --help\` failed there: ${(first || error.message).trim()}`);
+        resolve(`\`golyze lsp --help\` failed there: ${(firstLine(stderr.trim(), cwd) || error.message).trim()}`);
       }
     });
     child.stdin?.end();
