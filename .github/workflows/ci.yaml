@@ -73,8 +73,11 @@ jobs:
         with:
           go-version-file: ${{ runner.temp }}/golyze/go.mod
           cache: false
+      # mise sets GOROOT to its Go, which the go of setup-go must not use.
       - name: Compile golyze main
         run: |
+          unset GOROOT
+          echo "GOROOT=" >> "$GITHUB_ENV"
           go build -C "$RUNNER_TEMP/golyze" -o "$RUNNER_TEMP/golyze-main" ./cmd/golyze
       - name: Test with golyze main
         env:
@@ -82,3 +85,6 @@ jobs:
         run: npm test
       - run: npm run package
       - run: npm run test:vsix
+        env:
+          # Without a value, the tests download the latest release.
+          GOLYZE_BINARY: ${{ inputs.golyze-main-only && format('{0}/golyze-main', runner.temp) || '' }}
