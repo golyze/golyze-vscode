@@ -31,6 +31,7 @@ const windows: Record<string, Pick<SuiteRun, 'suites'> & Partial<SuiteRun>> = {
   activation: { suites: ['activation', 'findings'] },
   server: { suites: ['server'] },
   closing: { suites: ['closing'], ended: noServerIsLeft },
+  crashes: { suites: ['crashes'], workspace: 'folders', folder: 'two.code-workspace' },
   missing: { suites: ['missing'], withoutGolyze: true },
   module: { suites: ['module'], folder: 'greet' },
   configured: { suites: ['configured'], folder: 'greet' },

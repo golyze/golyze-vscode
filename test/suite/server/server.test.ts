@@ -191,6 +191,22 @@ suite('server', () => {
       await waitFor(() => processes().length === 0, 'the end of the restarted servers');
     });
 
+    test('of a server that crashes for good is told without the only folder', async () => {
+      let before = serverStarts().length;
+      await setPath(install(path.join(files.dir, 'crashing', 'golyze')));
+      // The client restarts it four times, and gives up at the fifth crash.
+      for (let crashes = 1; crashes <= 5; crashes++) {
+        const server = await waitForServer(before);
+        await waitForFinding(document.uri);
+        before = serverStarts().length;
+        process.kill(server.pid, 'SIGKILL');
+      }
+      await waitFor(() => messages.length > 0, 'a message');
+      assert.deepEqual(messages, [
+        'The golyze server crashed 5 times in the last 3 minutes. The server will not be restarted. See the output for more information.',
+      ]);
+    });
+
     test('of a server that never answers does not hold up the next one', async () => {
       await setPath(pretend('hangs', 'exec sleep 1000'));
       await sleep(1000);
