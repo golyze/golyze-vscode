@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
-import { innermost, ownerOf } from './module';
+import { liesIn, ownerOf } from './module';
 import { FolderServer } from './server';
 
 const installation = 'https://github.com/golyze/golyze#installation';
@@ -93,7 +93,7 @@ export class FolderServers implements vscode.Disposable {
     const added = folders.filter((folder) => !this.servers.has(keyOf(folder)) && !this.pending.has(keyOf(folder)));
     // VS Code trusts a folder with the one that it lies in.
     const known = this.paths();
-    const nested = added.filter(({ uri }) => innermost(uri.fsPath, known) !== undefined);
+    const nested = added.filter(({ uri }) => liesIn(uri.fsPath, known));
     const others = added.filter((folder) => !nested.includes(folder));
     others.forEach((folder) => this.pending.set(keyOf(folder), folder));
     this.serve(nested);

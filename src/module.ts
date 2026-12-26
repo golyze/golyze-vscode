@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -26,8 +26,27 @@ export function ownerOf(dir: string, folders: readonly string[]): string | undef
 }
 
 /** Returns the innermost of the folders that is dir or has it. */
-export function innermost(dir: string, folders: readonly string[]): string | undefined {
+function innermost(dir: string, folders: readonly string[]): string | undefined {
   return ancestors(dir).find((at) => folders.includes(at));
+}
+
+/**
+ * Tells whether dir lies in one of the folders, both as it is written and where
+ * links lead. A directory that does not exist lies in none: a link can take its
+ * place later.
+ */
+export function liesIn(dir: string, folders: readonly string[]): boolean {
+  const target = realPath(dir);
+  const targets = folders.map(realPath).filter((folder) => folder !== undefined);
+  return innermost(dir, folders) !== undefined && target !== undefined && innermost(target, targets) !== undefined;
+}
+
+function realPath(dir: string): string | undefined {
+  try {
+    return realpathSync.native(dir);
+  } catch {
+    return undefined;
+  }
 }
 
 function moduleRoot(dir: string): string | undefined {
