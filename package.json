@@ -3,7 +3,7 @@
   "publisher": "golyze",
   "displayName": "golyze",
   "description": "golyze, a Go linter for AI coding agents",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "icon": "icon.png",
   "license": "MIT",
