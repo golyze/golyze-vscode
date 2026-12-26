@@ -1,0 +1,5 @@
+extends:
+  - golyze:recommended
+rules:
+  modernize/any: warning
+  golyze/lost-write: shadow
