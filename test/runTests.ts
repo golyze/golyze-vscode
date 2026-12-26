@@ -16,6 +16,7 @@ const windows: Record<string, Pick<SuiteRun, 'suites'> & Partial<SuiteRun>> = {
     settings: { 'editor.codeActionsOnSave': { 'source.fixAll.golyze': 'explicit' } },
   },
   folders: { suites: ['folders'], workspace: 'folders', folder: 'two.code-workspace' },
+  absent: { suites: ['absent'], workspace: 'folders', folder: 'absent.code-workspace' },
   unusable: { suites: ['unusable'], workspace: 'folders', folder: 'three.code-workspace', withoutGolyze: true },
 };
 
