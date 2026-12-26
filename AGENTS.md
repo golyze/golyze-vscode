@@ -10,8 +10,9 @@ The VS Code extension of [golyze](https://github.com/golyze/golyze), a Go linter
 
 `mise.toml` names the Node.js and Go releases that CI uses. Before CI builds the `main` of golyze, it switches to the Go release that golyze's `go.mod` names, so the tests with `main` and `npm run test:vsix` run with that one. Install the packages with `npm ci`.
 
-- `npm run lint`: ESLint.
-- `npm run typecheck`: TypeScript, for the extension and the tests.
+- `npm run format`: Oxfmt, writes the files. CI runs `npm run format:check`.
+- `npm run lint`: Oxlint, which takes the types from tsrs.
+- `npm run typecheck`: tsrs, the port of the TypeScript compiler to Rust, for the extension and the tests.
 - `npm run build`: bundles the extension into `dist`.
 - `npm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
 - `npm run package`, then `npm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.

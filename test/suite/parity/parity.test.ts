@@ -32,11 +32,23 @@ suite('parity with golyze run', () => {
     assert.ok(!JSON.stringify(onSave).includes('golyze'));
     // What the fixture is there to compare.
     const all = issues();
-    assert.ok(all.some((issue) => issue.Level === 'shadow'), 'no finding at shadow');
-    assert.ok(all.some((issue) => !issue.End), 'no finding without an end');
-    assert.ok(all.some((issue) => issue.End && issue.End.Line > issue.Pos.Line), 'no finding over several lines');
+    assert.ok(
+      all.some((issue) => issue.Level === 'shadow'),
+      'no finding at shadow',
+    );
+    assert.ok(
+      all.some((issue) => !issue.End),
+      'no finding without an end',
+    );
+    assert.ok(
+      all.some((issue) => issue.End && issue.End.Line > issue.Pos.Line),
+      'no finding over several lines',
+    );
     const list = expected();
-    assert.ok(list.some((finding) => finding.severity === 'warning'), 'no warning');
+    assert.ok(
+      list.some((finding) => finding.severity === 'warning'),
+      'no warning',
+    );
     // "/* 😀 é */ " after a tab is 12 code units and 15 bytes.
     const assign = list.find((finding) => finding.code === 'govet/assign');
     assert.deepEqual([assign?.character, assign?.endCharacter], [12, 19]);

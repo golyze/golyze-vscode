@@ -63,9 +63,9 @@ gopls, which the Go extension runs, shows some of the same findings. [Findings t
 
 ## Settings
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `golyze.path` | empty | The golyze to run. When empty, the one on the `PATH`. |
+| Setting       | Default | Meaning                                               |
+| ------------- | ------- | ----------------------------------------------------- |
+| `golyze.path` | empty   | The golyze to run. When empty, the one on the `PATH`. |
 
 `golyze.path` is an absolute path, or becomes one after the extension has replaced these:
 
@@ -80,8 +80,8 @@ golyze starts in the workspace folder, so a shim of a version manager such as mi
 
 ## Commands
 
-| Command | Meaning |
-|---|---|
+| Command                         | Meaning                                                                                                                                                                                                                                               |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | golyze: Restart Language Server | Starts golyze again, or for the first time when no Go file was open yet. Run it after you have installed or updated golyze. It also asks again about added folders where golyze has not started. A change of `golyze.path` restarts golyze by itself. |
 
 ## Several folders

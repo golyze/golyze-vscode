@@ -25,7 +25,9 @@ function running(): string[][] {
 }
 
 function pidOf(folder: string): number | undefined {
-  return serverStarts().filter((start) => start.cwd === folder && isRunning(start.pid)).at(-1)?.pid;
+  return serverStarts()
+    .filter((start) => start.cwd === folder && isRunning(start.pid))
+    .at(-1)?.pid;
 }
 
 async function waitForServers(...expected: string[][]): Promise<void> {
@@ -38,7 +40,9 @@ async function waitForServers(...expected: string[][]): Promise<void> {
 /** Adds folders at the end: another first folder would restart the extensions. */
 function add(...folders: string[]): void {
   const count = vscode.workspace.workspaceFolders?.length ?? 0;
-  assert.ok(vscode.workspace.updateWorkspaceFolders(count, 0, ...folders.map((dir) => ({ uri: vscode.Uri.file(dir) }))));
+  assert.ok(
+    vscode.workspace.updateWorkspaceFolders(count, 0, ...folders.map((dir) => ({ uri: vscode.Uri.file(dir) }))),
+  );
 }
 
 function remove(folder: string): void {
@@ -99,7 +103,10 @@ suite('several folders', function () {
     await told(question);
     await waitForServers([first, onPath], [second, path.join(second, 'bin', 'golyze')]);
     await sleep(1000);
-    assert.deepEqual(starts().filter(({ cwd }) => cwd === third), []);
+    assert.deepEqual(
+      starts().filter(({ cwd }) => cwd === third),
+      [],
+    );
     remove(third);
   });
 
@@ -128,7 +135,10 @@ suite('several folders', function () {
     add(third);
     await told(question);
     await sleep(2000);
-    assert.deepEqual(starts().filter(({ cwd }) => cwd === third), []);
+    assert.deepEqual(
+      starts().filter(({ cwd }) => cwd === third),
+      [],
+    );
     assert.deepEqual([pidOf(first), pidOf(second)], before);
   });
 
@@ -205,7 +215,10 @@ suite('several folders', function () {
     const original = readFileSync(library, 'utf8');
     await save(library, (text) => text.replace('Println(format, args)', 'Printf(format, args...)'));
     await waitFor(() => findings(main.uri).length > 0, 'a finding in the other module');
-    assert.deepEqual(findings(main.uri).map(({ code }) => code), ['govet/printf']);
+    assert.deepEqual(
+      findings(main.uri).map(({ code }) => code),
+      ['govet/printf'],
+    );
     writeFileSync(library, original);
     await waitFor(() => findings(main.uri).length === 0, 'the end of the finding');
   });
