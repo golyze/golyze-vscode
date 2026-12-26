@@ -163,6 +163,17 @@ suite('server', () => {
       assert.deepEqual(messages, [`${file} lsp did not start.`]);
     });
 
+    test('of a server that writes to stdout is told, and ends it', async () => {
+      const golyze = install(path.join(files.dir, 'wrapped', 'golyze'));
+      const file = pretend('noisy', `{ echo hello; exec '${golyze}' lsp; }`);
+      const before = serverStarts().length;
+      await setPath(file);
+      await waitFor(() => messages.length > 0, 'a message');
+      await waitForServer(before);
+      await waitFor(() => processes().length === 0, 'the end of the server');
+      assert.deepEqual(messages, [`${file} lsp did not start.`]);
+    });
+
     test('of a server that never answers does not hold up the next one', async () => {
       await setPath(pretend('hangs', 'exec sleep 1000'));
       await sleep(1000);

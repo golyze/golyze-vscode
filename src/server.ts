@@ -5,11 +5,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import {
   CloseAction,
+  ErrorAction,
   type ErrorHandler,
   LanguageClient,
   type LanguageClientOptions,
   MessageType,
   ShowMessageNotification,
+  State,
 } from 'vscode-languageclient/node';
 import { findBinary, Unusable } from './binary';
 import { moduleAbove } from './module';
@@ -153,7 +155,16 @@ class Client extends LanguageClient {
       initializationOptions: { trusted: [folder.uri.fsPath] },
       outputChannel: log,
       errorHandler: {
-        error: (error, message, count) => this.crashes.error(error, message, count),
+        error: async (error, message, count) => {
+          const result = await this.crashes.error(error, message, count);
+          if (this.state !== State.Starting || result.action !== ErrorAction.Shutdown) {
+            return result;
+          }
+          // stop() fails while the client starts, which would leave start() pending.
+          // The end of the output makes it fail.
+          this.processes.forEach((child) => child.stdout?.destroy());
+          return { action: ErrorAction.Continue, handled: true };
+        },
         closed: () =>
           this.started && !this.ended
             ? this.crashes.closed()
