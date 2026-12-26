@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import { chmodSync, copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -66,6 +67,38 @@ suite('a golyze that fails in one of several folders', () => {
     assert.ok(log().slice(since).includes('EPIPE'), 'no write was pending');
     assert.deepEqual(messages, []);
     await vscode.commands.executeCommand('workbench.action.files.revert');
+  });
+
+  test('is started again when it is written to after its input has closed', async () => {
+    const before = serverStarts().length;
+    // The extension takes spawn from the same module.
+    const { spawn } = childProcess;
+    let child: childProcess.ChildProcess | undefined;
+    const noted = (...args: Parameters<typeof spawn>) => (child = spawn(...args));
+    Object.assign(childProcess, { spawn: noted });
+    try {
+      await setSecondPath(install(path.join(files.dir, 'closed', 'golyze')));
+      await waitForServer(before);
+    } finally {
+      Object.assign(childProcess, { spawn });
+    }
+    await waitForFinding(document.uri);
+    const since = log().length;
+    assert.ok(child?.pid && child.stdin);
+    process.kill(child.pid, 'SIGSTOP');
+    // The client learns of the end by this event. When a server dies, a write can
+    // come before it, but only sometimes.
+    const { stdin } = child;
+    const emit = stdin.emit.bind(stdin);
+    stdin.emit = (event: string, ...args: unknown[]) => event === 'close' || emit(event, ...args);
+    stdin.destroy();
+    void vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri, new vscode.Range(0, 0, 1, 0));
+    const next = await waitForServer(before + 1);
+    assert.equal(next.cwd, second);
+    await waitForFinding(document.uri);
+    const added = log().slice(since);
+    assert.ok(added.includes('Cannot call write after a stream was destroyed'), added);
+    assert.deepEqual(messages, []);
   });
 
   test('is told with the folder when it writes something else than the protocol', async () => {
