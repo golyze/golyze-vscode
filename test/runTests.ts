@@ -1,12 +1,31 @@
-// Runs the tests with the extension loaded from this directory.
-import { downloadVSCode, root, runSuite } from './harness/vscode';
+// Runs the tests with the extension loaded from this directory. Arguments name
+// the windows to run, all without one.
+import { golyzeBinaries } from './harness/golyze';
+import { downloadVSCode, root, runSuite, type SuiteRun, withTempDir } from './harness/vscode';
+
+const windows: Record<string, Pick<SuiteRun, 'suites' | 'folder' | 'withoutGolyze' | 'restricted'>> = {
+  activation: { suites: ['activation', 'findings'] },
+  server: { suites: ['server'] },
+  missing: { suites: ['missing'], withoutGolyze: true },
+  module: { suites: ['module'], folder: 'greet' },
+  trust: { suites: ['trust'], restricted: true },
+};
 
 async function main(): Promise<void> {
-  await runSuite({
-    executable: await downloadVSCode(),
-    suites: ['activation'],
-    workspace: 'workspace',
-    extensionDevelopmentPath: root,
+  const names = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(windows);
+  const executable = await downloadVSCode();
+  await withTempDir(async (dir) => {
+    const binaries = await golyzeBinaries(dir);
+    for (const name of names) {
+      console.log(`Window: ${name}`);
+      await runSuite({
+        ...windows[name],
+        executable,
+        binaries,
+        workspace: 'workspace',
+        extensionDevelopmentPath: root,
+      });
+    }
   });
 }
 

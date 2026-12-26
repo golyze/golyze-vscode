@@ -1,2 +1,4 @@
 [tools]
 node = "24.24.0"
+# golyze needs the go command, and the tests run golyze.
+go = "1.27.4"

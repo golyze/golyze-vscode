@@ -24,9 +24,33 @@
     "workspace"
   ],
   "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "golyze can run code of the repository, such as its Go rules."
+    },
     "virtualWorkspaces": false
   },
   "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "golyze.restartServer",
+        "title": "Restart Language Server",
+        "category": "golyze"
+      }
+    ],
+    "configuration": {
+      "title": "golyze",
+      "properties": {
+        "golyze.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `golyze` to run, v0.0.4 or later. When empty, the one on the `PATH`. An absolute path, or one that becomes absolute after `~/` at the start, `${userHome}` and `${workspaceFolder}` are replaced, such as `${workspaceFolder}/bin/golyze`."
+        }
+      }
+    }
+  },
   "files": [
     "LICENSE",
     "dist/extension.js"
@@ -43,17 +67,22 @@
     "test:vsix": "node out/test/runVsix.js",
     "vscode:prepublish": "npm run build"
   },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/mocha": "10.0.10",
     "@types/node": "20.19.43",
     "@types/vscode": "1.91.0",
+    "@types/ws": "8.18.2",
     "@vscode/test-electron": "4.0.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "mocha": "11.8.2",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "ws": "8.23.4"
   }
 }

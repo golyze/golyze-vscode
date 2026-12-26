@@ -1,0 +1,62 @@
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+/** The last release without `golyze lsp`. */
+const withoutServer = 'v0.0.3';
+
+export interface Binaries {
+  /** What GOLYZE_BINARY names, else the latest release. */
+  current: string;
+  withoutServer: string;
+}
+
+/** Puts the binaries that the tests run into dir. */
+export async function golyzeBinaries(dir: string): Promise<Binaries> {
+  return {
+    current: process.env.GOLYZE_BINARY || (await download('latest/download', path.join(dir, 'current'))),
+    withoutServer: await download(`download/${withoutServer}`, path.join(dir, withoutServer)),
+  };
+}
+
+async function download(release: string, dir: string): Promise<string> {
+  const arch = process.arch === 'x64' ? 'amd64' : process.arch;
+  const url = `https://github.com/golyze/golyze/releases/${release}/golyze_${process.platform}_${arch}.tar.gz`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`${url}: ${response.status} ${response.statusText}`);
+  }
+  mkdirSync(dir, { recursive: true });
+  const archive = path.join(dir, 'golyze.tar.gz');
+  writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
+  execFileSync('tar', ['-xzf', archive, '-C', dir, 'golyze']);
+  return path.join(dir, 'golyze');
+}
+
+/** One start of a golyze that recorder has made. */
+export interface Start {
+  pid: number;
+  /** The recorder, as it was called. */
+  file: string;
+  cwd: string;
+  args: string;
+}
+
+/** Writes a program that notes each of its starts in log and becomes binary. */
+export function recorder(file: string, binary: string, log: string): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const script = `#!/bin/sh\nprintf '%s\\t%s\\t%s\\t%s\\n' "$$" "$0" "$PWD" "$*" >> '${log}'\nexec '${binary}' "$@"\n`;
+  writeFileSync(file, script);
+  chmodSync(file, 0o755);
+}
+
+export function recorded(log: string): Start[] {
+  if (!existsSync(log)) {
+    return [];
+  }
+  const lines = readFileSync(log, 'utf8').trimEnd().split('\n');
+  return lines.map((line) => {
+    const [pid, file, cwd, args] = line.split('\t');
+    return { pid: Number(pid), file, cwd, args };
+  });
+}

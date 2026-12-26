@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { resolveCliPathFromVSCodeExecutablePath } from '@vscode/test-electron';
+import { golyzeBinaries } from './harness/golyze';
 import { downloadVSCode, fixtures, root, runSuite, withTempDir } from './harness/vscode';
 
 async function main(): Promise<void> {
@@ -21,7 +22,8 @@ async function main(): Promise<void> {
     );
     await runSuite({
       executable,
-      suites: ['installed', 'activation'],
+      binaries: await golyzeBinaries(path.join(dir, 'golyze')),
+      suites: ['installed', 'activation', 'findings'],
       workspace: 'workspace',
       // VS Code needs an extension under development to run tests. This one
       // is empty, so that golyze comes from the installation.

@@ -1,0 +1,111 @@
+import { execFile } from 'node:child_process';
+import { constants } from 'node:fs';
+import { access, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import * as vscode from 'vscode';
+
+/** Why there is no golyze to run, as a message for the user. */
+export class Unusable extends Error {}
+
+/**
+ * Returns the path of the golyze for a folder: the one that golyze.path names,
+ * else the one on the PATH. It has run `golyze lsp --help` there. Throws
+ * Unusable when there is none, and never takes the PATH for a golyze.path that
+ * cannot be used.
+ */
+export async function findBinary(folder: vscode.WorkspaceFolder, signal: AbortSignal): Promise<string> {
+  const cwd = folder.uri.fsPath;
+  const value = vscode.workspace.getConfiguration('golyze', folder.uri).get<unknown>('path');
+  if (value === undefined || value === '') {
+    const binary = await onPath('golyze');
+    if (binary === undefined) {
+      throw new Unusable('There is no golyze on the PATH. Install it, or set golyze.path.');
+    }
+    const reason = await whyNot(binary, cwd, signal);
+    if (reason !== undefined) {
+      throw new Unusable(`The golyze on the PATH, ${binary}, cannot be used: ${reason}.`);
+    }
+    return binary;
+  }
+  const { binary, reason } =
+    typeof value === 'string' ? expand(value, cwd) : { binary: JSON.stringify(value), reason: 'it is not a string' };
+  const problem = reason ?? (await whyNot(binary, cwd, signal));
+  if (problem !== undefined) {
+    throw new Unusable(
+      `golyze.path cannot be used in the folder ${cwd}. Value: ${JSON.stringify(value)}. ` +
+        `Path: ${binary}. Reason: ${problem}. ` +
+        'It has to be an absolute path, or become one after ~/ at the start, ${userHome} and ${workspaceFolder} are replaced.',
+    );
+  }
+  return binary;
+}
+
+type Expanded = { binary: string; reason?: undefined } | { binary: string; reason: string };
+
+function expand(value: string, folder: string): Expanded {
+  const binary = value.replace(/^~(?=\/)|\$\{userHome\}|\$\{workspaceFolder\}/g, (name) =>
+    name === '${workspaceFolder}' ? folder : homedir(),
+  );
+  const unknown = /\$\{(?!userHome\}|workspaceFolder\})[^}]*\}/.exec(value);
+  if (unknown) {
+    return { binary, reason: `golyze does not replace ${unknown[0]}` };
+  }
+  return path.isAbsolute(binary) ? { binary } : { binary, reason: 'it is not an absolute path' };
+}
+
+/**
+ * Looks a program up as a shell does, but skips the relative directories of the
+ * PATH, which would name one in the workspace.
+ */
+async function onPath(name: string): Promise<string | undefined> {
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+    const file = path.join(dir, name);
+    if (path.isAbsolute(dir) && (await notExecutable(file)) === undefined) {
+      return file;
+    }
+  }
+  return undefined;
+}
+
+async function notExecutable(file: string): Promise<string | undefined> {
+  try {
+    if (!(await stat(file)).isFile()) {
+      return 'it is not a file';
+    }
+    await access(file, constants.X_OK);
+    return undefined;
+  } catch (error) {
+    switch ((error as NodeJS.ErrnoException).code) {
+      case 'ENOENT':
+      case 'ENOTDIR':
+        return 'there is no such file';
+      case 'EACCES':
+        return 'it is not executable';
+    }
+    return (error as Error).message;
+  }
+}
+
+/** Returns why a binary cannot serve the folder, or undefined when it can. */
+async function whyNot(binary: string, cwd: string, signal: AbortSignal): Promise<string | undefined> {
+  const reason = await notExecutable(binary);
+  if (reason !== undefined) {
+    return reason;
+  }
+  return new Promise((resolve, reject) => {
+    const child = execFile(binary, ['lsp', '--help'], { cwd, signal }, (error, _stdout, stderr) => {
+      if (signal.aborted) {
+        reject(signal.reason as Error);
+      } else if (!error) {
+        resolve(undefined);
+      } else if (stderr.includes('unknown command "lsp"')) {
+        resolve('it has no `golyze lsp`, which came with v0.0.4');
+      } else {
+        const [first] = stderr.trim().split('\n');
+        resolve(`\`golyze lsp --help\` failed there: ${first || error.message}`);
+      }
+    });
+    child.stdin?.end();
+  });
+}
