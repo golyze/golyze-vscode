@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { resolveCliPathFromVSCodeExecutablePath } from '@vscode/test-electron';
 import { golyzeBinaries } from './harness/golyze';
-import { downloadVSCode, fixtures, root, runSuite, withTempDir } from './harness/vscode';
+import { downloadVSCode, fixtures, root, runMain, runSuite, withTempDir } from './harness/vscode';
 
 async function main(): Promise<void> {
   const executable = await downloadVSCode();
@@ -36,7 +36,4 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+runMain(main);
