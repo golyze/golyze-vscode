@@ -44,21 +44,22 @@ jobs:
       - run: npm run build
 
   test:
-    name: test (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
+    name: test (VS Code ${{ matrix.vscode }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
         # minimum is the oldest version that package.json allows.
         vscode: [minimum, stable]
-    runs-on: ${{ matrix.os }}
+    # Not on macOS too: its runners are often not available, which holds back
+    # pull requests and releases. publish.yaml tests there before it publishes.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       VSCODE_VERSION: ${{ matrix.vscode }}
     defaults:
       run:
-        # VS Code needs a display, which the Linux runner does not have.
-        shell: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a bash -e {0}' || 'bash -e {0}' }}
+        # VS Code needs a display, which the runner does not have.
+        shell: xvfb-run -a bash -e {0}
     steps:
       - uses: actions/checkout@v6.0.2
         with:
