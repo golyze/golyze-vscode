@@ -12,6 +12,9 @@ const patience = 10_000;
 /** VS Code shows this many characters of a message, and cuts off the rest. */
 const longestMessage = 1_000;
 
+/** VS Code drops a toast that comes sooner than this after a few others, and leaves it only in the notification center. */
+const toastInterval = 800;
+
 function foldersOnDisk(): vscode.WorkspaceFolder[] {
   return (vscode.workspace.workspaceFolders ?? []).filter(({ uri }) => uri.scheme === 'file');
 }
@@ -134,7 +137,13 @@ export class FolderServers implements vscode.Disposable {
    */
   private async ask(folders: vscode.WorkspaceFolder[]): Promise<void> {
     if (this.running) {
-      await Promise.all(groupsToAsk(folders).map((group) => this.askAbout(group)));
+      const groups = groupsToAsk(folders);
+      await Promise.all(
+        groups.map(async (group, i) => {
+          await sleep(i * toastInterval);
+          await this.askAbout(group);
+        }),
+      );
     }
   }
 
