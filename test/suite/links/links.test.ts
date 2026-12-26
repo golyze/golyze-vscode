@@ -52,7 +52,9 @@ suite('a link in a folder that is added as one', () => {
       starts().filter(({ cwd }) => cwd === third),
       [],
     );
-    assert.deepEqual(messages.splice(0), ['golyze can run code of outside, such as its Go rules. Start it there?']);
+    assert.deepEqual(messages.splice(0), [
+      `golyze can run code of ${path.join(first, 'outside')}, such as its Go rules. Start it there?`,
+    ]);
     answerNext('Start');
     await vscode.commands.executeCommand('golyze.restartServer');
     await waitFor(() => served().includes(third), 'the server of the link');

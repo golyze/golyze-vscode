@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
+import { labelOf, shortPathOf } from './label';
 import { liesIn, ownerOf } from './module';
 import { FolderServer } from './server';
 
@@ -109,8 +110,10 @@ export class FolderServers implements vscode.Disposable {
     if (!this.running || folders.length === 0) {
       return;
     }
-    const names = folders.map(({ name }) => name).join(', ');
-    const message = `golyze can run code of ${names}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+    // Not the name alone: VS Code keeps one of two notifications with the same
+    // text, and folders with the same name can be added one after the other.
+    const paths = folders.map(shortPathOf).join(', ');
+    const message = `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
     const start = 'Start';
     const answer = await vscode.window.showInformationMessage(message, start);
     if (answer === start) {
@@ -157,7 +160,7 @@ export class FolderServers implements vscode.Disposable {
       for (const server of servers) {
         const problem = problems.get(server);
         if (problem !== undefined) {
-          names.set(problem, [...(names.get(problem) ?? []), server.folder.name]);
+          names.set(problem, [...(names.get(problem) ?? []), labelOf(server.folder)]);
         }
       }
       problems.clear();
