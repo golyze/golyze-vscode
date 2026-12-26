@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { open, waitFor } from '../extension';
 import { files, install, isRunning, serverStarts } from '../golyze';
@@ -92,15 +93,27 @@ suite('many folders added at once', () => {
     return `golyze can run code of ${paths}, such as ${dirs.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
   }
 
-  suiteSetup(async () => {
-    // Without the folders above, in which golyze cannot start, a restart only asks.
+  /** Removes the folders from an index on. */
+  async function removeFrom(index: number): Promise<void> {
     const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
-    assert.ok(vscode.workspace.updateWorkspaceFolders(2, 2));
+    const count = (vscode.workspace.workspaceFolders?.length ?? 0) - index;
+    assert.ok(vscode.workspace.updateWorkspaceFolders(index, count));
     await removed;
-  });
+  }
+
+  /** Checks for the messages, and that no other follows when it would be its turn. */
+  async function toldOnly(...expected: string[]): Promise<void> {
+    await waitFor(() => messages.length >= expected.length, 'a message');
+    await sleep(2000);
+    await told(...expected);
+  }
+
+  suiteSetup(() => many.forEach((dir) => mkdirSync(dir, { recursive: true })));
+
+  // Leaves the two folders of the fixture.
+  setup(() => removeFrom(2));
 
   test('are asked about in questions that VS Code shows in full', async () => {
-    many.forEach((dir) => mkdirSync(dir, { recursive: true }));
     const before = running();
     answerNext('Start');
     add(...many);
@@ -116,5 +129,30 @@ suite('many folders added at once', () => {
     const [before, after] = [path.join(home, 'g'), path.join(home, 'h')];
     add(before, long, after);
     await told(question(before), question(long), question(after));
+  });
+
+  test('are not asked about when they were removed before their question', async () => {
+    add(...many);
+    await told(question(...many.slice(0, 4)));
+    await removeFrom(6);
+    await toldOnly();
+  });
+
+  test('are asked about once when they were removed and added again before their question', async () => {
+    const before = running();
+    add(...many);
+    await told(question(...many.slice(0, 4)));
+    await removeFrom(6);
+    answerNext('Start');
+    add(many[4]);
+    await toldOnly(question(many[4]));
+    await waitForServers(...before, many[4]);
+  });
+
+  test('are asked about once more by a restart before the last question', async () => {
+    add(...many);
+    await told(question(...many.slice(0, 4)));
+    await vscode.commands.executeCommand('golyze.restartServer');
+    await toldOnly(question(...many.slice(0, 4)), question(many[4]));
   });
 });

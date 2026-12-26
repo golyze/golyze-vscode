@@ -35,20 +35,6 @@ function questionAbout(folders: vscode.WorkspaceFolder[]): string {
   return `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
 }
 
-/** Splits folders into groups whose question is shown in full. A folder whose own question is too long is a group. */
-function groupsToAsk(folders: vscode.WorkspaceFolder[]): vscode.WorkspaceFolder[][] {
-  const groups: vscode.WorkspaceFolder[][] = [];
-  for (const folder of folders) {
-    const last = groups.at(-1);
-    if (last && questionAbout([...last, folder]).length <= longestMessage) {
-      last.push(folder);
-    } else {
-      groups.push([folder]);
-    }
-  }
-  return groups;
-}
-
 /**
  * The servers of all folders of the window. It has to exist from the start of the
  * window, to know which folders were added later, and does nothing else until a
@@ -59,6 +45,10 @@ export class FolderServers implements vscode.Disposable {
   private servers = new Map<string, FolderServer>();
   /** The added folders in which the user has not let golyze start. */
   private pending = new Map<string, vscode.WorkspaceFolder>();
+  /** Those of the pending folders whose question has not been shown yet. */
+  private unasked = new Set<vscode.WorkspaceFolder>();
+  /** Whether questions are being shown, one after the other. */
+  private asking = false;
   private readonly subscriptions: vscode.Disposable[];
   /** Whether a Go file was open. */
   private running = false;
@@ -136,27 +126,47 @@ export class FolderServers implements vscode.Disposable {
    * Many folders get several questions, each about the folders that it shows.
    */
   private async ask(folders: vscode.WorkspaceFolder[]): Promise<void> {
-    if (this.running) {
-      const groups = groupsToAsk(folders);
-      await Promise.all(
-        groups.map(async (group, i) => {
-          await sleep(i * toastInterval);
-          await this.askAbout(group);
-        }),
-      );
+    if (!this.running) {
+      return;
     }
+    folders.forEach((folder) => this.unasked.add(folder));
+    if (this.asking) {
+      return;
+    }
+    this.asking = true;
+    for (let group = this.nextGroup(); group.length > 0; group = this.nextGroup()) {
+      void this.askAbout(group);
+      await sleep(toastInterval);
+    }
+    this.asking = false;
+  }
+
+  /** Takes as many of the unasked folders as a question shows in full, or one whose own question is too long. */
+  private nextGroup(): vscode.WorkspaceFolder[] {
+    const folders = this.stillPending([...this.pending.values()].filter((folder) => this.unasked.has(folder)));
+    let count = 1;
+    while (count < folders.length && questionAbout(folders.slice(0, count + 1)).length <= longestMessage) {
+      count++;
+    }
+    this.unasked = new Set(folders.slice(count));
+    return folders.slice(0, count);
+  }
+
+  /**
+   * Leaves out folders that were removed or have a server. The event of a removal
+   * comes later than the removal. A folder that was added again meanwhile is
+   * another object, and has a question of its own.
+   */
+  private stillPending(folders: vscode.WorkspaceFolder[]): vscode.WorkspaceFolder[] {
+    const open = foldersOnDisk().map(keyOf);
+    return folders.filter((folder) => open.includes(keyOf(folder)) && this.pending.get(keyOf(folder)) === folder);
   }
 
   private async askAbout(folders: vscode.WorkspaceFolder[]): Promise<void> {
     const start = 'Start';
     const answer = await vscode.window.showInformationMessage(questionAbout(folders), start);
     if (answer === start) {
-      // The event of a removal comes later than the removal. A folder that was
-      // added again meanwhile is another object, and has a question of its own.
-      const open = foldersOnDisk().map(keyOf);
-      this.serve(
-        folders.filter((folder) => open.includes(keyOf(folder)) && this.pending.get(keyOf(folder)) === folder),
-      );
+      this.serve(this.stillPending(folders));
     }
   }
 
