@@ -3,11 +3,11 @@ import * as vscode from 'vscode';
 /** What the extension has shown since record() was called. */
 export const messages: string[] = [];
 
-/** The next message with this button is answered with it. */
-let answer: string | undefined;
+let answer: { button: string; when: Promise<void> } | undefined;
 
-export function answerNext(button: string): void {
-  answer = button;
+/** Answers the next message with this button with it, once `when` is done. Others are dismissed. */
+export function answerNext(button: string, when = Promise.resolve()): void {
+  answer = { button, when };
 }
 
 /**
@@ -18,11 +18,12 @@ export function answerNext(button: string): void {
 export function record(): void {
   const show = (message: string, ...items: unknown[]): Promise<unknown> => {
     messages.push(message);
-    const chosen = items.find((item) => item === answer);
-    if (chosen !== undefined) {
-      answer = undefined;
+    if (answer === undefined || !items.includes(answer.button)) {
+      return Promise.resolve(undefined);
     }
-    return Promise.resolve(chosen);
+    const { button, when } = answer;
+    answer = undefined;
+    return when.then(() => button);
   };
   Object.assign(vscode.window, {
     showErrorMessage: show,

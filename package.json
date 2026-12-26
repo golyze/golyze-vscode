@@ -18,7 +18,8 @@
     "Programming Languages"
   ],
   "activationEvents": [
-    "onLanguage:go"
+    "onLanguage:go",
+    "onStartupFinished"
   ],
   "extensionKind": [
     "workspace"

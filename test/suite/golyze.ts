@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import { recorded, recorder, type Start } from '../harness/golyze';
@@ -31,6 +32,15 @@ export function starts(): Start[] {
 
 export function serverStarts(): Start[] {
   return starts().filter((start) => start.args === 'lsp');
+}
+
+/** What the output channel of the extension has. */
+export function log(): string {
+  const logs = path.join(files.dir, 'user', 'logs');
+  return readdirSync(logs, { recursive: true, encoding: 'utf8' })
+    .filter((file) => path.basename(file) === 'golyze.log')
+    .map((file) => readFileSync(path.join(logs, file), 'utf8'))
+    .join('');
 }
 
 export function setPath(value: string | undefined): Thenable<void> {

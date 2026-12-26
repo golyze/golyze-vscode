@@ -45,7 +45,7 @@ export interface SuiteRun {
   suites: string[];
   /** The directory of test/fixtures to open. Tests get a copy they may edit. */
   workspace: string;
-  /** The directory of the workspace to open instead of all of it. */
+  /** What to open of the workspace instead of all of it: a directory or a .code-workspace file. */
   folder?: string;
   extensionDevelopmentPath: string;
   /** Defaults to an empty directory. */

@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import {
@@ -12,8 +13,6 @@ import {
 } from 'vscode-languageclient/node';
 import { findBinary, Unusable } from './binary';
 import { moduleAbove } from './module';
-
-const installation = 'https://github.com/golyze/golyze#installation';
 
 /** How long a server may take to end by itself. */
 const patience = 5000;
@@ -28,18 +27,37 @@ export class FolderServer {
   private readonly toldModules = new Set<string>();
 
   constructor(
-    private readonly folder: vscode.WorkspaceFolder,
+    readonly folder: vscode.WorkspaceFolder,
     private readonly log: vscode.LogOutputChannel,
+    /** Tells whether the Go files in a directory belong to this folder. */
+    private readonly owns: (dir: string) => boolean,
   ) {}
 
-  /** Starts the server, after the one that runs has ended. */
-  restart(): Promise<void> {
+  /**
+   * Starts the server, after the one that runs has ended. Returns why there is no
+   * golyze to run, if so, and does not wait until the server is ready.
+   */
+  restart(): Promise<string | undefined> {
     const { signal } = this.supersede();
-    return this.enqueue(async () => {
-      if (!signal.aborted) {
-        await this.start(signal);
-      }
+    return new Promise((resolve) => {
+      void this.enqueue(async () => {
+        const binary = signal.aborted ? undefined : await this.find(signal, resolve);
+        resolve(undefined);
+        if (binary !== undefined) {
+          await this.start(binary, signal);
+        }
+      }).then(() => resolve(undefined));
     });
+  }
+
+  /** Waits for the starts and stops so far. */
+  settled(): Promise<void> {
+    return this.last;
+  }
+
+  /** Tells whether the server has files of another folder, or lacks some of its own. */
+  isOutdated(): boolean {
+    return this.client?.isOutdated() ?? false;
   }
 
   stop(): Promise<void> {
@@ -65,33 +83,28 @@ export class FolderServer {
     return this.last;
   }
 
-  private async start(signal: AbortSignal): Promise<void> {
-    let binary: string;
+  private async find(signal: AbortSignal, unusable: (reason: string) => void): Promise<string | undefined> {
     try {
-      binary = await findBinary(this.folder, signal);
+      return await findBinary(this.folder, signal);
     } catch (error) {
       if (signal.aborted) {
-        return;
+        return undefined;
       }
       if (!(error instanceof Unusable)) {
         throw error;
       }
-      this.log.error(error.message);
-      void this.tellUnusable(error.message);
-      return;
+      this.log.error(`No server in ${this.folder.uri.fsPath}: ${error.message}`);
+      unusable(error.message);
+      return undefined;
     }
-    const client = new Client(binary, this.folder, this.log, (document) => this.opened(document));
+  }
+
+  private async start(binary: string, signal: AbortSignal): Promise<void> {
+    const client = new Client(binary, this.folder, this.log, this.owns, (document) => this.opened(document));
     this.client = client;
     signal.addEventListener('abort', () => void client.end());
     if (!signal.aborted) {
       await client.begin();
-    }
-  }
-
-  private async tellUnusable(message: string): Promise<void> {
-    const show = 'Show Installation';
-    if ((await vscode.window.showErrorMessage(message, show)) === show) {
-      await vscode.env.openExternal(vscode.Uri.parse(installation));
     }
   }
 
@@ -119,11 +132,16 @@ class Client extends LanguageClient {
   private started = false;
   private readonly processes = new Set<ChildProcess>();
   private readonly crashes: ErrorHandler;
+  /** The open files that the server has. */
+  private readonly given = new Set<string>();
+  /** The directories of all files that it was ever given. */
+  private readonly dirs = new Set<string>();
 
   constructor(
     private readonly binary: string,
     private readonly folder: vscode.WorkspaceFolder,
     private readonly log: vscode.LogOutputChannel,
+    private readonly owns: (dir: string) => boolean,
     opened: (document: vscode.TextDocument) => void,
   ) {
     const options: LanguageClientOptions = {
@@ -144,9 +162,38 @@ class Client extends LanguageClient {
       // begin() tells why there is no server.
       initializationFailedHandler: () => false,
       middleware: {
+        // The files of a nested folder match the documentSelector too.
         didOpen: async (document, next) => {
-          await next(document);
-          opened(document);
+          const dir = path.dirname(document.uri.fsPath);
+          if (this.owns(dir)) {
+            this.given.add(document.uri.toString());
+            this.dirs.add(dir);
+            await next(document);
+            opened(document);
+          }
+        },
+        didChange: async (event, next) => {
+          if (this.has(event.document)) {
+            await next(event);
+          }
+        },
+        didSave: async (document, next) => {
+          if (this.has(document)) {
+            await next(document);
+          }
+        },
+        didClose: async (document, next) => {
+          if (this.given.delete(document.uri.toString())) {
+            await next(document);
+          }
+        },
+        provideCodeActions: (document, range, context, token, next) =>
+          this.has(document) ? next(document, range, context, token) : undefined,
+        // Another server can show the same findings before this one has ended.
+        handleDiagnostics: (uri, diagnostics, next) => {
+          if (!this.ended) {
+            next(uri, diagnostics);
+          }
         },
       },
     };
@@ -176,10 +223,25 @@ class Client extends LanguageClient {
     }
   }
 
-  /** Ends the server, and returns when none of its processes is left. */
+  /** Tells whether the server has files that belong to another folder, or lacks some of its own. */
+  isOutdated(): boolean {
+    const lacks = (document: vscode.TextDocument) =>
+      document.uri.scheme === 'file' &&
+      document.languageId === 'go' &&
+      !this.has(document) &&
+      this.owns(path.dirname(document.uri.fsPath));
+    return [...this.dirs].some((dir) => !this.owns(dir)) || (this.started && vscode.workspace.textDocuments.some(lacks));
+  }
+
+  private has(document: vscode.TextDocument): boolean {
+    return this.given.has(document.uri.toString());
+  }
+
+  /** Ends the server and removes its findings, and returns when none of its processes is left. */
   end(): Promise<void> {
     this.ended ??= (async () => {
       if (this.isRunning()) {
+        this.diagnostics?.clear();
         await this.stop().catch((error: unknown) => this.log.warn(`golyze did not shut down: ${String(error)}`));
       } else {
         this.processes.forEach((child) => child.kill());

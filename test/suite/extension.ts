@@ -9,11 +9,11 @@ export function golyze(): vscode.Extension<unknown> {
   return extension;
 }
 
-/** Opens a file of the workspace in an editor. */
+/** Opens a file, by default of the first folder, in an editor. */
 export async function open(file: string): Promise<vscode.TextDocument> {
   const folder = vscode.workspace.workspaceFolders?.[0];
   assert.ok(folder, 'no folder is open');
-  const document = await vscode.workspace.openTextDocument(path.join(folder.uri.fsPath, file));
+  const document = await vscode.workspace.openTextDocument(path.resolve(folder.uri.fsPath, file));
   await vscode.window.showTextDocument(document);
   return document;
 }
