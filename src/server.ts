@@ -339,8 +339,10 @@ class Client extends LanguageClient {
 
   // begin() tells about a failed start without the stack that the client shows,
   // and what fails because the server was asked to end is no news to the user.
-  override error(message: string, data?: unknown, showNotification?: boolean | 'force'): void {
-    super.error(asText(message), data, this.started && !this.ended ? showNotification : false);
+  override error(message: string, data?: unknown, showNotification: boolean | 'force' = true): void {
+    const show = this.started && !this.ended && showNotification;
+    // What is only logged keeps its text, so that a path can be copied from the log.
+    super.error(show ? asText(message) : message, data, show);
   }
 
   private async spawn(): Promise<ChildProcess> {
