@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { labelOf, shortPathOf } from './label';
-import { asText, showError, showInformation } from './message';
+import { asText, quoted, showError, showInformation } from './message';
 import { liesIn, ownerOf, realOwnerOf } from './module';
 import { FolderServer } from './server';
 
@@ -32,7 +32,7 @@ function isGo(document: vscode.TextDocument): boolean {
 function questionAbout(folders: vscode.WorkspaceFolder[]): string {
   // Not the name alone: VS Code keeps one of two notifications with the same
   // text, and folders with the same name can be added one after the other.
-  const paths = folders.map(shortPathOf).join(', ');
+  const paths = folders.map((folder) => quoted(shortPathOf(folder))).join(', ');
   return `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
 }
 

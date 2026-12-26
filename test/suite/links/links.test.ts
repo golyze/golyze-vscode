@@ -53,7 +53,7 @@ suite('a link in a folder that is added as one', () => {
       [],
     );
     assert.deepEqual(messages.splice(0), [
-      `golyze can run code of ${path.join(first, 'outside')}, such as its Go rules. Start it there?`,
+      `golyze can run code of "${path.join(first, 'outside')}", such as its Go rules. Start it there?`,
     ]);
     answerNext('Start');
     await vscode.commands.executeCommand('golyze.restartServer');
