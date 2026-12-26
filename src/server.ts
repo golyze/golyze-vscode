@@ -16,6 +16,7 @@ import {
 } from 'vscode-languageclient/node';
 import { closeAfterExit, findBinary, Unusable } from './binary';
 import { labelOf } from './label';
+import { showError, showInformation, showWarning } from './message';
 import { type OutsideModule, outsideModule } from './module';
 
 /** How long a server may take to end by itself. */
@@ -170,7 +171,7 @@ export class FolderServer {
     if (from !== undefined) {
       const open = `Open its files from the folder ${from}, which is open too. ${message}`;
       this.log.warn(open);
-      await vscode.window.showWarningMessage(open);
+      await showWarning(open);
     } else if (await this.offerRoot(`${message}${offer}`)) {
       await vscode.commands.executeCommand('vscode.openFolder', this.folder.uri.with({ path: root }), {
         forceNewWindow,
@@ -182,7 +183,7 @@ export class FolderServer {
   private async offerRoot(message: string): Promise<boolean> {
     this.log.warn(message);
     const open = 'Open Module Root';
-    return (await vscode.window.showWarningMessage(message, open)) === open;
+    return (await showWarning(message, open)) === open;
   }
 }
 
@@ -301,7 +302,7 @@ class Client extends LanguageClient {
   private async tellNotStarted(): Promise<void> {
     const message = `${this.binary} lsp did not start${inFolder(this.folder)}.`;
     const show = 'Show Log';
-    if ((await vscode.window.showErrorMessage(message, show)) === show) {
+    if ((await showError(message, show)) === show) {
       this.log.show();
     }
   }
@@ -338,8 +339,19 @@ class Client extends LanguageClient {
 
   // begin() tells about a failed start without the stack that the client shows,
   // and what fails because the server was asked to end is no news to the user.
-  override error(message: string, data?: unknown, showNotification?: boolean | 'force'): void {
-    super.error(message, data, this.started && !this.ended ? showNotification : false);
+  override error(message: string, data?: unknown, showNotification: boolean | 'force' = true): void {
+    // The client would show what it logs, with the links that VS Code makes of paths.
+    super.error(message, data, false);
+    if (this.started && !this.ended && showNotification) {
+      void this.tellFailure(data instanceof Error ? `${message}\n${data.message}` : message);
+    }
+  }
+
+  private async tellFailure(message: string): Promise<void> {
+    const show = 'Go to output';
+    if ((await showError(message, show)) === show) {
+      this.log.show(true);
+    }
   }
 
   private async spawn(): Promise<ChildProcess> {
@@ -379,13 +391,13 @@ class Client extends LanguageClient {
     }
     switch (type) {
       case MessageType.Error:
-        void vscode.window.showErrorMessage(message);
+        void showError(message);
         break;
       case MessageType.Warning:
-        void vscode.window.showWarningMessage(message);
+        void showWarning(message);
         break;
       default:
-        void vscode.window.showInformationMessage(message);
+        void showInformation(message);
     }
   }
 }

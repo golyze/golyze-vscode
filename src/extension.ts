@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { FolderServers } from './folders';
+import { showInformation } from './message';
 import { endBeforeClosing } from './server';
 
 let servers: FolderServers | undefined;
@@ -13,7 +14,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (servers?.size) {
         await servers.restart();
       } else {
-        void vscode.window.showInformationMessage('golyze checks the files of a trusted folder. Open one first.');
+        void showInformation('golyze checks the files of a trusted folder. Open one first.');
       }
     }),
   );

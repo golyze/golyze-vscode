@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { open, waitFor } from '../extension';
-import { files, install, isRunning, serverStarts } from '../golyze';
+import { files, install, isRunning, log, serverStarts, waitForFinding, waitForServer } from '../golyze';
 import { answerNext, messages, record } from '../messages';
 
 const root = path.join(files.dir, 'ws');
@@ -16,6 +16,14 @@ const missing = path.join(files.dir, 'nowhere', 'golyze');
 function add(...dirs: string[]): void {
   const count = vscode.workspace.workspaceFolders?.length ?? 0;
   assert.ok(vscode.workspace.updateWorkspaceFolders(count, 0, ...dirs.map((dir) => ({ uri: vscode.Uri.file(dir) }))));
+}
+
+/** Removes the folders from an index on. */
+async function removeFrom(index: number): Promise<void> {
+  const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
+  const count = (vscode.workspace.workspaceFolders?.length ?? 0) - index;
+  assert.ok(vscode.workspace.updateWorkspaceFolders(index, count));
+  await removed;
 }
 
 /** Checks for the messages, and forgets them. */
@@ -93,14 +101,6 @@ suite('many folders added at once', () => {
     return `golyze can run code of ${paths}, such as ${dirs.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
   }
 
-  /** Removes the folders from an index on. */
-  async function removeFrom(index: number): Promise<void> {
-    const removed = new Promise((resolve) => vscode.workspace.onDidChangeWorkspaceFolders(resolve));
-    const count = (vscode.workspace.workspaceFolders?.length ?? 0) - index;
-    assert.ok(vscode.workspace.updateWorkspaceFolders(index, count));
-    await removed;
-  }
-
   /** Checks for the messages, and that no other follows when it would be its turn. */
   async function toldOnly(...expected: string[]): Promise<void> {
     await waitFor(() => messages.length >= expected.length, 'a message');
@@ -114,14 +114,31 @@ suite('many folders added at once', () => {
   setup(() => removeFrom(2));
 
   test('are asked about in questions that VS Code shows in full', async () => {
-    const before = running();
+    // They do not exist, so that the log tells of a start and no golyze runs.
+    const absent = many.map((dir) => `${dir}-absent`);
+    const started = () => absent.filter((dir) => log().includes(`No server in ${dir}: `));
     answerNext('Start');
-    add(...many);
-    await told(question(...many.slice(0, 4)), question(many[4]));
-    await waitForServers(...before, ...many.slice(0, 4));
+    add(...absent);
+    await told(question(...absent.slice(0, 4)), question(absent[4]));
+    await waitFor(() => started().length >= 4, 'the starts');
     // The fifth still waits for an answer.
     await vscode.commands.executeCommand('golyze.restartServer');
-    await told(question(many[4]));
+    await told(question(absent[4]));
+    assert.deepEqual(started(), absent.slice(0, 4));
+  });
+
+  test('are asked about in questions as long as the text that VS Code gets', async () => {
+    // Without the characters that keep the paths from being links, one question about all has 1000.
+    const links = ['a', 'b', 'c', 'd'].map((letter) => path.join(home, `[${letter}](file:b)`));
+    [0, 1, 2].forEach((index) => (links[index] += 'x'.repeat(220)));
+    links[3] += 'x'.repeat(1000 - question(...links).length);
+    links.forEach((dir) => mkdirSync(dir, { recursive: true }));
+    assert.equal(question(...links).length, 1000);
+    add(...links);
+    await told(
+      question(...links.slice(0, 3)).replaceAll('](', ']\u200b('),
+      question(links[3]).replaceAll('](', ']\u200b('),
+    );
   });
 
   test('are asked about alone when the path is too long for a question', async () => {
@@ -154,5 +171,102 @@ suite('many folders added at once', () => {
     await told(question(...many.slice(0, 4)));
     await vscode.commands.executeCommand('golyze.restartServer');
     await toldOnly(question(...many.slice(0, 4)), question(many[4]));
+  });
+});
+
+suite('a folder whose path has the form of a link', () => {
+  // VS Code would show "a", with a link to file:b.
+  const module = path.join(home, '[a](file:b)');
+  const part = path.join(module, 'part');
+  const shown = '[a]\u200b(file:b)';
+
+  /** Opens the folder, and lets golyze start there. */
+  async function start(): Promise<void> {
+    answerNext('Start');
+    add(module);
+    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
+  }
+
+  function setPath(value: string): Thenable<void> {
+    return vscode.workspace
+      .getConfiguration('golyze', vscode.Uri.file(module))
+      .update('path', value, vscode.ConfigurationTarget.WorkspaceFolder);
+  }
+
+  suiteSetup(() => {
+    mkdirSync(part, { recursive: true });
+    writeFileSync(path.join(module, 'go.mod'), 'module example.com/a\n\ngo 1.24\n');
+    copyFileSync(path.join(root, 'first', 'golyze.yaml'), path.join(module, 'golyze.yaml'));
+    writeFileSync(path.join(part, 'part.go'), 'package part\n');
+  });
+
+  setup(async () => {
+    await removeFrom(2);
+    rmSync(path.join(module, '.vscode'), { recursive: true, force: true });
+  });
+
+  test('is asked about by its whole path', async () => {
+    add(module);
+    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
+  });
+
+  test('is named in full when golyze does not start there', async () => {
+    await start();
+    await setPath(missing);
+    await waitFor(() => messages.length > 0, 'a message');
+    const [message] = messages.splice(0);
+    assert.ok(message.startsWith(`golyze did not start in ${shown}: `), message);
+  });
+
+  test('is named in full when its golyze ends before the server is ready', async () => {
+    const file = path.join(files.dir, 'ends');
+    writeFileSync(file, '#!/bin/sh\n[ "$2" ] || exit 3\n', { mode: 0o755 });
+    await start();
+    await setPath(file);
+    await told(`${file} lsp did not start in ${shown}.`);
+  });
+
+  test('is named in full when its golyze crashes for good', async () => {
+    copyFileSync(path.join(root, 'first', 'main.go'), path.join(module, 'main.go'));
+    let before = serverStarts().length;
+    await start();
+    const { uri } = await open(path.join(module, 'main.go'));
+    // A server that dies while VS Code asks it for code actions is not restarted.
+    await open(path.join(root, 'first', 'main.go'));
+    // The client restarts it four times, and gives up at the fifth crash.
+    for (let crashes = 1; crashes <= 5; crashes++) {
+      const { pid } = await waitForServer(before);
+      await waitForFinding(uri);
+      before = serverStarts().length;
+      process.kill(pid, 'SIGKILL');
+    }
+    await waitFor(() => messages.length > 0, 'a message');
+    const [message] = messages.splice(0);
+    assert.ok(message.startsWith(`The golyze server in ${shown} crashed 5 times `), message);
+  });
+
+  test('is named in full when its golyze cannot be started again', async () => {
+    const binary = install(path.join(module, 'bin', 'golyze'));
+    await start();
+    await setPath(binary);
+    await waitFor(() => log().includes(`${binary} is golyze`), 'the server');
+    rmSync(binary);
+    process.kill(serverStarts().at(-1)!.pid, 'SIGKILL');
+    await waitFor(() => messages.length > 0, 'a message');
+    await sleep(1000);
+    for (const message of messages.splice(0)) {
+      assert.ok(message.includes(shown) && !message.includes(']('), message);
+    }
+    assert.ok(log().includes(`spawn ${binary} ENOENT`), log());
+  });
+
+  test('is named in full as the root of a module', async () => {
+    answerNext('Start');
+    add(part);
+    await told(`golyze can run code of ~/${shown}/part, such as its Go rules. Start it there?`);
+    await open(path.join(part, 'part.go'));
+    await told(
+      `golyze needs the root of the module, ${path.join(home, shown)}, and does not check the files that belong to it in ${path.join(home, shown, 'part')}.`,
+    );
   });
 });

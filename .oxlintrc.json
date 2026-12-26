@@ -51,6 +51,32 @@
       }
     },
     {
+      "files": ["src/**/*.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "property": "showErrorMessage",
+            "message": "Use showError of src/message.ts: VS Code makes links of paths."
+          },
+          {
+            "property": "showWarningMessage",
+            "message": "Use showWarning of src/message.ts: VS Code makes links of paths."
+          },
+          {
+            "property": "showInformationMessage",
+            "message": "Use showInformation of src/message.ts: VS Code makes links of paths."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/message.ts"],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
+    {
       // The type check covers only TypeScript.
       "files": ["**/*.mjs"],
       "rules": {
