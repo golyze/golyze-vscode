@@ -45,13 +45,15 @@ jobs:
             echo "::error::The tag is $TAG, and package.json has the version $version."
             exit 1
           fi
-      # Not mise-action as in the other workflows: whatever runs in this job
-      # can change the file that is published.
+      # Whatever runs in this job can change the file that is published. So it
+      # does not use mise-action as the other workflows do, and installs without
+      # links to the commands of packages: `npm run` would find one that is
+      # named like git or node before the real one.
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: mise.toml
           package-manager-cache: false
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --no-bin-links --allow-git=none
       - id: build
         run: |
           npm run package
@@ -121,6 +123,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: release
+    # One version at a time, so that the highest one ends up as the latest.
+    concurrency:
+      group: publish-latest
     permissions:
       contents: write
     env:

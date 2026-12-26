@@ -64,7 +64,7 @@
     "compile-tests": "tsc",
     "pretest": "npm run build && npm run compile-tests",
     "test": "node out/test/runTests.js",
-    "package": "TZ=UTC SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) vsce package --no-dependencies --out golyze.vsix",
+    "package": "TZ=UTC SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node node_modules/@vscode/vsce/vsce package --no-dependencies --out golyze.vsix",
     "pretest:vsix": "npm run compile-tests",
     "test:vsix": "node out/test/runVsix.js",
     "vscode:prepublish": "npm run build"
