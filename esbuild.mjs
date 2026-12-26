@@ -15,10 +15,11 @@ await build({
 
 // The licenses of the bundled packages ask for their text in every copy. The
 // packages come from the lockfile, because the metafile of esbuild leaves out
-// those that a package has bundled itself, as minimatch does.
+// those that a package has bundled itself, as minimatch does. The other kinds
+// of dependencies are the tools for the build and for the tests.
 const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 const licenses = Object.entries(packages)
-  .filter(([dir, { dev }]) => dir !== '' && !dev)
+  .filter(([dir, { dev, optional, devOptional }]) => dir !== '' && !dev && !optional && !devOptional)
   .map(([dir, { version }]) => {
     const files = readdirSync(dir).filter((file) => /^(licen[cs]e|thirdpartynotices)/i.test(file));
     if (files.length === 0) {

@@ -18,6 +18,14 @@ The VS Code extension of [golyze](https://github.com/golyze/golyze), a Go linter
 
 The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `npm test -- server` runs only the window `server` of `test/runTests.ts`. CI runs them with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
 
+## Dependencies
+
+[publish.yaml](.github/workflows/publish.yaml) builds the file that users get without the packages of the tests, so the kind of a dependency in `package.json` has a meaning:
+
+- `dependencies`: bundled into the extension. `esbuild.mjs` puts their licenses into the `.vsix` file.
+- `optionalDependencies`: the tools that build and package it.
+- `devDependencies`: everything else, for the tests, the linter and the type check.
+
 ## Tests
 
 - `test/harness` downloads VS Code and starts it with a new profile and a copy of a directory of `test/fixtures`. A new kind of run calls `runSuite` from there.
