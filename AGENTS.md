@@ -23,7 +23,7 @@ The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VER
 [publish.yaml](.github/workflows/publish.yaml) builds the file that users get without the packages of the tests, so the kind of a dependency in `package.json` has a meaning:
 
 - `dependencies`: bundled into the extension. `esbuild.mjs` puts their licenses into the `.vsix` file.
-- `optionalDependencies`: the tools that build and package it.
+- `optionalDependencies`: the tools that build, package and publish it.
 - `devDependencies`: everything else, for the tests, the linter and the type check.
 
 ## Tests
@@ -52,14 +52,16 @@ Merging the release pull request, `chore(release): v<version>` from `release/nex
 1. After each push to `main` whose CI passed, [release.yaml](.github/workflows/release.yaml) updates that pull request with [golyze/release-action](https://github.com/golyze/release-action). Its input `paths` lists what the `.vsix` file is made of: a change of other files makes no release.
 2. After the merge, the same workflow tags the first tip of `main` whose CI passes, and drafts the release.
 3. It starts [publish.yaml](.github/workflows/publish.yaml), which builds the file from the tag, builds it again on other runners to compare the bytes, tests it on macOS and Linux, signs it and publishes it. The release and the tag cannot be changed afterwards.
+4. That starts [marketplace.yaml](.github/workflows/marketplace.yaml), which checks the signature of the file of the newest release, publishes it on the Marketplace and compares what the Marketplace then serves. `v0.0.1` stays on GitHub only.
 
 `package.json` holds the last version that was merged, and only the release pull request changes it. `0.0.x` goes up by a patch. A maintainer leaves `0.0.x` by setting `0.1.0` with `npm version --no-git-tag-version 0.1.0` in a pull request, whose merge releases that version.
 
 - **When publishing fails** for a passing reason, re-run the failed jobs, or wait for the next push to `main`, which starts it again.
 - **When the code is the cause**, fix it and release the next version. Delete the draft of the failed one only after the next version has its tag: a missing draft of the newest tag is created again.
-- **When a published version is bad**, release the next one with a fix or a revert.
+- **When only the Marketplace fails**, the next successful CI run on `main` tries again. To try at once, run `gh workflow run marketplace.yaml --ref main`.
+- **When a published version is bad**, release the next one with a fix or a revert. Only a version that harms its users is also deleted from the Marketplace by hand, after the next one is out.
 
-The App `golyze-vscode-release` trusts `release.yaml` by its name and event, so do not rename the file or change its trigger without its policy.
+The App `golyze-vscode-release` trusts `release.yaml` by its name and event, so do not rename the file or change its trigger without its policy. The Marketplace trusts `marketplace.yaml` by its name and the environment `release`, in the policy of the publisher `golyze`.
 
 ## Commits and PRs
 
