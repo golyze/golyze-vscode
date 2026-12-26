@@ -6,11 +6,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import {
   CloseAction,
+  ConnectionError,
   ErrorAction,
+  ErrorCodes,
   type ErrorHandler,
   LanguageClient,
   type LanguageClientOptions,
   MessageType,
+  ResponseError,
   ShowMessageNotification,
   State,
 } from 'vscode-languageclient/node';
@@ -224,17 +227,28 @@ class Client extends LanguageClient {
       outputChannel: log,
       errorHandler: {
         error: async (error, message, count) => {
-          const result = await this.crashes.error(error, message, count);
-          if (this.state === State.Running) {
-            return result;
+          // It can change while the default handler is asked.
+          const { state } = this;
+          if (state === State.Running) {
+            if (isBrokenPipe(error)) {
+              // The default handler would give golyze up. The end of the process
+              // leads to closed(), which restarts it.
+              this.processes.forEach((child) => child.kill('SIGKILL'));
+            } else if (!this.ended) {
+              void this.tellWithLog(
+                `${this.binary} lsp was stopped${inFolder(folder)}, because it wrote invalid output.`,
+              );
+              void this.end();
+            }
+            return { action: ErrorAction.Continue, handled: true };
           }
+          const result = await this.crashes.error(error, message, count);
           // closed() or tellIfGivenUp() tells about a restart that fails.
-          if (this.state !== State.Starting || result.action !== ErrorAction.Shutdown) {
+          if (state !== State.Starting || result.action !== ErrorAction.Shutdown) {
             return { ...result, handled: true };
           }
-          // stop() fails while the client starts, which would leave start() pending.
-          // The end of the output makes it fail. After a restart of the client
-          // nothing else ends the process.
+          // start() stays pending until the end of the output makes it fail. After
+          // a restart of the client nothing else ends the process.
           this.processes.forEach((child) => {
             child.stdout?.destroy();
             child.kill();
@@ -312,8 +326,11 @@ class Client extends LanguageClient {
     }
   }
 
-  private async tellNotStarted(): Promise<void> {
-    const message = `${this.binary} lsp did not start${inFolder(this.folder)}.`;
+  private tellNotStarted(): Promise<void> {
+    return this.tellWithLog(`${this.binary} lsp did not start${inFolder(this.folder)}.`);
+  }
+
+  private async tellWithLog(message: string): Promise<void> {
     const show = 'Show Log';
     if ((await showError(message, show)) === show) {
       this.log.show();
@@ -341,7 +358,7 @@ class Client extends LanguageClient {
     this.ended ??= (async () => {
       if (this.isRunning()) {
         this.diagnostics?.clear();
-        await this.stop().catch((error: unknown) => this.log.warn(`golyze did not shut down: ${String(error)}`));
+        await super.stop().catch((error: unknown) => this.log.warn(`golyze did not shut down: ${String(error)}`));
       } else {
         this.processes.forEach((child) => child.kill());
       }
@@ -349,6 +366,11 @@ class Client extends LanguageClient {
     })();
     return this.ended;
   }
+
+  // The client calls this when its start fails, although closed() can have it start
+  // again by then, and the stop would end up as the state of that start. begin()
+  // and tellIfGivenUp() call end() if nothing else follows.
+  override async stop(): Promise<void> {}
 
   // After a crash the client calls this again, and only logs what comes of it.
   override async start(): Promise<void> {
@@ -375,11 +397,13 @@ class Client extends LanguageClient {
   }
 
   // begin() and tellIfGivenUp() tell about a failed start without what the client
-  // shows, and what fails because the server was asked to end is no news.
+  // shows, and what fails because the server was asked to end is no news. closed()
+  // tells about one that ended by itself, if it is not restarted.
   override error(message: string, data?: unknown, showNotification: boolean | 'force' = true): void {
     // The client would show what it logs, with the links that VS Code makes of paths.
     super.error(message, data, false);
-    if (this.started && !this.ended && showNotification && !restartFailures.includes(message)) {
+    const told = restartFailures.includes(message) || isBrokenPipe(data);
+    if (this.started && !this.ended && showNotification && !told) {
       void this.tellFailure(data instanceof Error ? `${message}\n${data.message}` : message);
     }
   }
@@ -442,6 +466,18 @@ class Client extends LanguageClient {
 /** " in <folder>" for a message, which needs it only when several folders are open. */
 function inFolder(folder: vscode.WorkspaceFolder): string {
   return (vscode.workspace.workspaceFolders?.length ?? 0) > 1 ? ` in ${labelOf(folder)}` : '';
+}
+
+/**
+ * Tells whether an error means that nothing can be written to a server, or read
+ * from it, any more. One about what the server wrote has no code.
+ */
+function isBrokenPipe(error: unknown): boolean {
+  return (
+    error instanceof ConnectionError ||
+    (error instanceof ResponseError && error.code === ErrorCodes.MessageWriteError) ||
+    typeof (error as NodeJS.ErrnoException | undefined)?.code === 'string'
+  );
 }
 
 /** Tells whether there is no directory. One that cannot be looked at counts as there. */

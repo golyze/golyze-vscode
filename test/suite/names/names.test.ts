@@ -231,8 +231,6 @@ suite('a folder whose path has the form of a link', () => {
     let before = serverStarts().length;
     await start();
     const { uri } = await open(path.join(module, 'main.go'));
-    // A server that dies while VS Code asks it for code actions is not restarted.
-    await open(path.join(root, 'first', 'main.go'));
     // The client restarts it four times, and gives up at the fifth crash.
     for (let crashes = 1; crashes <= 5; crashes++) {
       const { pid } = await waitForServer(before);
