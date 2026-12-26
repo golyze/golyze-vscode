@@ -221,6 +221,29 @@ suite('server', () => {
       await open('main.go');
     });
 
+    test('of a server whose restarts fail is told once, without the only folder', async () => {
+      const golyze = install(path.join(files.dir, 'ending', 'golyze'));
+      const flag = path.join(files.dir, 'ending', 'started');
+      const file = pretend('restarts', `{ [ ! -e '${flag}' ] || exit 1; touch '${flag}'; exec '${golyze}' lsp; }`);
+      await putAside();
+      const before = serverStarts().length;
+      await setPath(file);
+      const server = await waitForServer(before);
+      await waitForFinding(document.uri);
+      const since = log().length;
+      process.kill(server.pid, 'SIGKILL');
+      const crashed =
+        'The golyze server crashed 5 times in the last 3 minutes. The server will not be restarted. See the output for more information.';
+      await waitFor(() => messages.includes(crashed), crashed);
+      await sleep(2000);
+      assert.deepEqual(messages, [crashed]);
+      // What the client library says about a failed restart, which only the log has.
+      const added = log().slice(since);
+      assert.ok(added.includes("golyze client: couldn't create connection to server."), added);
+      assert.ok(added.includes('Restarting server failed'), added);
+      await open('main.go');
+    });
+
     test('of a server that never answers does not hold up the next one', async () => {
       await setPath(pretend('hangs', 'exec sleep 1000'));
       await sleep(1000);
