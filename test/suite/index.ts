@@ -2,6 +2,7 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import Mocha from 'mocha';
+import * as vscode from 'vscode';
 import { files } from './golyze';
 
 export async function run(): Promise<void> {
@@ -20,5 +21,5 @@ export async function run(): Promise<void> {
   if (failures > 0) {
     throw new Error(`${failures} tests failed`);
   }
-  writeFileSync(files.passed, '');
+  writeFileSync(files.passed, vscode.version);
 }

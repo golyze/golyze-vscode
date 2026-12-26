@@ -128,9 +128,8 @@ export async function runSuite(run: SuiteRun): Promise<void> {
         ...(debugPort ? [`--remote-debugging-port=${debugPort}`] : []),
       ],
     }).catch((error: unknown) => {
-      // Versions before 1.95 can crash in the last moments of their main process,
-      // where no extension runs: https://github.com/microsoft/vscode/issues/192119
-      if (!(error instanceof TestRunFailedError) || error.signal !== 'SIGSEGV' || !existsSync(files.passed)) {
+      const segfault = error instanceof TestRunFailedError && error.signal === 'SIGSEGV';
+      if (!segfault || !existsSync(files.passed) || !canCrashAtEnd(readFileSync(files.passed, 'utf8'))) {
         throw error;
       }
       console.log('VS Code crashed while it ended, after all tests had passed.');
@@ -139,13 +138,23 @@ export async function runSuite(run: SuiteRun): Promise<void> {
   });
 }
 
+/**
+ * Tells whether a version of VS Code can crash in the last moments of its main
+ * process, where no extension runs. 1.95 has the fix:
+ * https://github.com/microsoft/vscode/issues/192119
+ */
+function canCrashAtEnd(version: string): boolean {
+  const [major, minor] = version.split('.').map(Number);
+  return major === 1 && minor < 95;
+}
+
 /** What GOLYZE_TEST_FILES tells the suites. */
 export interface TestFiles extends Binaries {
   /** A directory of the window, which it may write to. */
   dir: string;
   /** Where the recorders note their starts. */
   log: string;
-  /** The suites create this file when all of their tests have passed. */
+  /** Gets the version of the VS Code that runs, once all tests have passed. */
   passed: string;
 }
 
