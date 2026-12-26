@@ -395,6 +395,20 @@ suite('a folder whose path would look like something else', () => {
     }
   });
 
+  test('is named as it is when its golyze writes something else than the protocol', async () => {
+    const answer = '{"jsonrpc":"2.0","id":0,"result":{"capabilities":{}}}';
+    const flag = path.join(files.dir, 'garble');
+    const file = program(
+      'garbles',
+      `{ printf 'Content-Length: ${answer.length}\\r\\n\\r\\n%s' '${answer}'; until [ -e '${flag}' ]; do sleep 0.1; done; printf 'Content-Type: x\\r\\n\\r\\n'; exec sleep 100; }`,
+    );
+    setPath(module, file);
+    await start();
+    await waitFor(() => log().includes(`${file} is golyze`), 'the server');
+    writeFileSync(flag, '');
+    await told(`${file} lsp was stopped in ${shown}, because it wrote invalid output.`);
+  });
+
   test('is named as it is when its golyze crashes for good', async () => {
     const message = await crashForGood(module, start);
     assert.ok(message.startsWith(`The golyze server in ${shown} crashed 5 times `), message);
