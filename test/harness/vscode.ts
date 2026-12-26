@@ -104,7 +104,9 @@ export async function runSuite(run: SuiteRun): Promise<void> {
         ...run.env,
         ...goEnv(),
         // Without a golyze that the machine has.
-        PATH: [path.join(dir, 'path'), path.join(goEnv().GOROOT, 'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
+        PATH: [path.join(dir, 'path'), path.join(goEnv().GOROOT, 'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(
+          ':',
+        ),
         GOLYZE_TEST_FILES: JSON.stringify(files),
         GOLYZE_TEST_SUITES: run.suites.join(','),
         ...(debugPort && { GOLYZE_TEST_DEBUG_PORT: String(debugPort) }),

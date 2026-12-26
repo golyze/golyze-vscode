@@ -48,7 +48,11 @@ suite('server', () => {
     const server = await waitForServer(before.length);
     assert.equal(server.file, binary);
     assert.equal(server.cwd, folder().uri.fsPath);
-    assert.deepEqual(before.filter((old) => isRunning(old.pid)), [], 'an old server runs');
+    assert.deepEqual(
+      before.filter((old) => isRunning(old.pid)),
+      [],
+      'an old server runs',
+    );
     await waitForFinding(document.uri);
     await waitFor(() => processes().length === 1, 'the end of the checks');
     assert.deepEqual(processes(), [server.pid]);

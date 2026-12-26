@@ -117,7 +117,9 @@ export class FolderServers implements vscode.Disposable {
       // The event of a removal comes later than the removal. A folder that was
       // added again meanwhile is another object, and has a question of its own.
       const open = foldersOnDisk().map(keyOf);
-      this.serve(folders.filter((folder) => open.includes(keyOf(folder)) && this.pending.get(keyOf(folder)) === folder));
+      this.serve(
+        folders.filter((folder) => open.includes(keyOf(folder)) && this.pending.get(keyOf(folder)) === folder),
+      );
     }
   }
 

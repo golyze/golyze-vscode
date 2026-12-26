@@ -64,10 +64,12 @@
     "dist/licenses.txt"
   ],
   "scripts": {
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
+    "typecheck": "tsrs --noEmit",
     "build": "node esbuild.mjs",
-    "compile-tests": "tsc",
+    "compile-tests": "tsrs",
     "pretest": "npm run build && npm run compile-tests",
     "test": "node out/test/runTests.js",
     "package": "TZ=UTC SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node node_modules/@vscode/vsce/vsce package --no-dependencies --out golyze.vsix",
@@ -83,16 +85,15 @@
     "esbuild": "0.28.2"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
     "@types/mocha": "10.0.10",
     "@types/node": "20.19.43",
     "@types/vscode": "1.91.0",
     "@types/ws": "8.18.2",
     "@vscode/test-electron": "4.0.0",
-    "eslint": "10.17.0",
     "mocha": "11.8.2",
-    "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "tsrs": "7.1.0",
     "ws": "8.23.4"
   }
 }

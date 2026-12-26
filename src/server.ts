@@ -155,9 +155,7 @@ class Client extends LanguageClient {
       errorHandler: {
         error: (error, message, count) => this.crashes.error(error, message, count),
         closed: () =>
-          this.started && !this.ended
-            ? this.crashes.closed()
-            : { action: CloseAction.DoNotRestart, handled: true },
+          this.started && !this.ended ? this.crashes.closed() : { action: CloseAction.DoNotRestart, handled: true },
       },
       // begin() tells why there is no server.
       initializationFailedHandler: () => false,
@@ -230,7 +228,9 @@ class Client extends LanguageClient {
       document.languageId === 'go' &&
       !this.has(document) &&
       this.owns(path.dirname(document.uri.fsPath));
-    return [...this.dirs].some((dir) => !this.owns(dir)) || (this.started && vscode.workspace.textDocuments.some(lacks));
+    return (
+      [...this.dirs].some((dir) => !this.owns(dir)) || (this.started && vscode.workspace.textDocuments.some(lacks))
+    );
   }
 
   private has(document: vscode.TextDocument): boolean {

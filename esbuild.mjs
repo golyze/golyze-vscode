@@ -26,6 +26,8 @@ const licenses = Object.entries(packages)
       throw new Error(`${dir} has no license file`);
     }
     const name = dir.split('node_modules/').at(-1);
-    return [`${name} ${version}`, ...files.map((file) => readFileSync(path.join(dir, file), 'utf8').trim())].join('\n\n');
+    return [`${name} ${version}`, ...files.map((file) => readFileSync(path.join(dir, file), 'utf8').trim())].join(
+      '\n\n',
+    );
   });
 writeFileSync('dist/licenses.txt', `${licenses.join(`\n\n${'-'.repeat(80)}\n\n`)}\n`);
