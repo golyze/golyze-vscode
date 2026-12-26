@@ -225,6 +225,7 @@ suite('server', () => {
       const golyze = install(path.join(files.dir, 'ending', 'golyze'));
       const flag = path.join(files.dir, 'ending', 'started');
       const file = pretend('restarts', `{ [ ! -e '${flag}' ] || exit 1; touch '${flag}'; exec '${golyze}' lsp; }`);
+      await putAside();
       const before = serverStarts().length;
       await setPath(file);
       const server = await waitForServer(before);
@@ -240,6 +241,7 @@ suite('server', () => {
       const added = log().slice(since);
       assert.ok(added.includes("golyze client: couldn't create connection to server."), added);
       assert.ok(added.includes('Restarting server failed'), added);
+      await open('main.go');
     });
 
     test('of a server that never answers does not hold up the next one', async () => {

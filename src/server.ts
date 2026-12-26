@@ -252,7 +252,7 @@ class Client extends LanguageClient {
           return { ...result, message };
         },
       },
-      // begin() tells why there is no server.
+      // begin() or tellIfGivenUp() tells why there is no server.
       initializationFailedHandler: () => false,
       middleware: {
         // The files of a nested folder match the documentSelector too.
