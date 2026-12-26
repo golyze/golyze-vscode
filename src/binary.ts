@@ -97,7 +97,8 @@ async function whyNot(binary: string, cwd: string, signal: AbortSignal): Promise
     const child = execFile(binary, ['lsp', '--help'], { cwd, signal }, (error, _stdout, stderr) => {
       if (signal.aborted) {
         reject(signal.reason as Error);
-      } else if (!error) {
+      } else if (!error || (error.code === 2 && /^usage: golyze lsp$/m.test(stderr))) {
+        // v0.0.4 exits with 2 after the usage, so the exit code alone would refuse it.
         resolve(undefined);
       } else if (stderr.includes('unknown command "lsp"')) {
         resolve('it has no `golyze lsp`, which came with v0.0.4');

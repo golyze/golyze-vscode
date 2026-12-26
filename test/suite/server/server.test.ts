@@ -128,6 +128,19 @@ suite('server', () => {
       await refused(file, file, 'there is no such file');
     });
 
+    test('of the oldest golyze with a server', async () => {
+      const binary = install(path.join(files.dir, 'oldest', 'golyze'), files.oldest);
+      await replaced(() => setPath(binary), binary);
+    });
+
+    test('refuses a program that fails, with what it says', async () => {
+      const file = path.join(files.dir, 'broken', 'golyze');
+      mkdirSync(path.dirname(file));
+      writeFileSync(file, '#!/bin/sh\necho "usage: other" >&2\nexit 2\n');
+      chmodSync(file, 0o755);
+      await refused(file, file, '`golyze lsp --help` failed there: usage: other');
+    });
+
     test('refuses a golyze without a server', async () => {
       const file = install(path.join(files.dir, 'old', 'golyze'), files.withoutServer);
       await refused(file, file, 'it has no `golyze lsp`, which came with v0.0.4');
