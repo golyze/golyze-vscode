@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { open, waitFor } from '../extension';
-import { files, install, isRunning, serverStarts } from '../golyze';
+import { files, install, isRunning, log, serverStarts } from '../golyze';
 import { answerNext, messages, record } from '../messages';
 
 const root = path.join(files.dir, 'ws');
@@ -184,7 +184,10 @@ suite('a folder whose path has the form of a link', () => {
     writeFileSync(path.join(part, 'part.go'), 'package part\n');
   });
 
-  setup(() => removeFrom(2));
+  setup(async () => {
+    await removeFrom(2);
+    rmSync(path.join(module, '.vscode'), { recursive: true, force: true });
+  });
 
   test('is asked about by its whole path', async () => {
     add(module);
@@ -201,6 +204,25 @@ suite('a folder whose path has the form of a link', () => {
     await waitFor(() => messages.length > 0, 'a message');
     const [message] = messages.splice(0);
     assert.ok(message.startsWith(`golyze did not start in ${shown}: `), message);
+  });
+
+  test('is named in full when its golyze cannot be started again', async () => {
+    const binary = install(path.join(module, 'bin', 'golyze'));
+    answerNext('Start');
+    add(module);
+    await told(`golyze can run code of ~/${shown}, such as its Go rules. Start it there?`);
+    await vscode.workspace
+      .getConfiguration('golyze', vscode.Uri.file(module))
+      .update('path', binary, vscode.ConfigurationTarget.WorkspaceFolder);
+    await waitFor(() => log().includes(`${binary} is golyze`), 'the server');
+    rmSync(binary);
+    process.kill(serverStarts().at(-1)!.pid, 'SIGKILL');
+    await waitFor(() => messages.length > 0, 'a message');
+    await sleep(1000);
+    for (const message of messages.splice(0)) {
+      assert.ok(message.includes(shown) && !message.includes(']('), message);
+    }
+    assert.ok(log().includes(`spawn ${binary} ENOENT`), log());
   });
 
   test('is named in full as the root of a module', async () => {

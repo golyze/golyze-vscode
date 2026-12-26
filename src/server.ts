@@ -16,7 +16,7 @@ import {
 } from 'vscode-languageclient/node';
 import { closeAfterExit, findBinary, Unusable } from './binary';
 import { labelOf } from './label';
-import { asText, showError, showInformation, showWarning } from './message';
+import { showError, showInformation, showWarning } from './message';
 import { type OutsideModule, outsideModule } from './module';
 
 /** How long a server may take to end by itself. */
@@ -340,9 +340,18 @@ class Client extends LanguageClient {
   // begin() tells about a failed start without the stack that the client shows,
   // and what fails because the server was asked to end is no news to the user.
   override error(message: string, data?: unknown, showNotification: boolean | 'force' = true): void {
-    const show = this.started && !this.ended && showNotification;
-    // What is only logged keeps its text, so that a path can be copied from the log.
-    super.error(show ? asText(message) : message, data, show);
+    // The client would show what it logs, with the links that VS Code makes of paths.
+    super.error(message, data, false);
+    if (this.started && !this.ended && showNotification) {
+      void this.tellFailure(data instanceof Error ? `${message}\n${data.message}` : message);
+    }
+  }
+
+  private async tellFailure(message: string): Promise<void> {
+    const show = 'Go to output';
+    if ((await showError(message, show)) === show) {
+      this.log.show(true);
+    }
   }
 
   private async spawn(): Promise<ChildProcess> {
