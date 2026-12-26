@@ -45,7 +45,7 @@ If your shell has no `code` command, run "Extensions: Install from VSIX..." from
 
 ## Trust
 
-Checking a module can run code of its repository, such as its [Go rules](https://github.com/golyze/golyze/blob/main/docs/custom-rules.md). So the extension starts nothing in [Restricted Mode](https://code.visualstudio.com/docs/editor/workspace-trust). In a trusted window it starts golyze once a Go file is open, and golyze checks only modules whose root is in a folder that you have opened. When you open a folder below the `go.mod`, the extension offers to open the root of the module.
+Checking a module can run code of its repository, such as its [Go rules](https://github.com/golyze/golyze/blob/main/docs/custom-rules.md). So the extension starts nothing in [Restricted Mode](https://code.visualstudio.com/docs/editor/workspace-trust). In a trusted window it starts golyze once a Go file is open, and golyze checks only modules whose root is in a folder that you have opened. When you open a folder below the `go.mod`, or a file of a module that is only linked into the folder, the extension offers to open the root of the module.
 
 ## Fixes
 

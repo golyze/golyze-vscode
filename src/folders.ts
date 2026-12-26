@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { labelOf, shortPathOf } from './label';
-import { liesIn, ownerOf } from './module';
+import { liesIn, ownerOf, realOwnerOf } from './module';
 import { FolderServer } from './server';
 
 const installation = 'https://github.com/golyze/golyze#installation';
@@ -132,7 +132,15 @@ export class FolderServers implements vscode.Disposable {
    * checking a module whose files were all closed.
    */
   private serve(folders: vscode.WorkspaceFolder[]): void {
-    const added = folders.map((folder) => new FolderServer(folder, this.log, (dir) => this.owns(folder, dir)));
+    const added = folders.map(
+      (folder) =>
+        new FolderServer(
+          folder,
+          this.log,
+          (dir) => this.owns(folder, dir),
+          (root) => realOwnerOf(root, this.paths()),
+        ),
+    );
     for (const server of added) {
       this.pending.delete(keyOf(server.folder));
       this.servers.set(keyOf(server.folder), server);

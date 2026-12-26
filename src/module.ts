@@ -1,18 +1,44 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+/** A module that golyze does not check from a folder, since its root is not in that folder. */
+export interface OutsideModule {
+  root: string;
+  /** The link in the folder that leads out of it to the module. Without one, the folder is a part of the module. */
+  link?: string;
+}
+
 /**
- * Returns the root of the module that a file is in when the folder lies below
- * it and a golyze.yaml applies to the file. golyze would check the file only with
- * the root as the folder, and checks none without a golyze.yaml.
+ * Returns the module of the Go files in a directory of a folder when golyze does not
+ * check it from there, although a golyze.yaml applies to them. It follows links, as
+ * golyze does to tell what is trusted, but not one of a file: go takes that for a file
+ * of the directory which has the link.
  */
-export function moduleAbove(folder: string, file: string): string | undefined {
-  const root = moduleRoot(path.dirname(file));
-  if (root === undefined || !isBelow(root, folder)) {
+export function outsideModule(folder: string, dir: string): OutsideModule | undefined {
+  const realFolder = realPath(folder);
+  const realDir = realPath(dir);
+  if (realFolder === undefined || realDir === undefined) {
     return undefined;
   }
-  const configured = ancestors(path.dirname(file)).some((dir) => existsSync(path.join(dir, 'golyze.yaml')));
-  return configured ? root : undefined;
+  const root = moduleRoot(realDir);
+  const configured = ancestors(realDir).some((at) => existsSync(path.join(at, 'golyze.yaml')));
+  if (root === undefined || !configured || isIn(realFolder, root)) {
+    return undefined;
+  }
+  // The root can lie above the folder and yet be reached by a link: when the folder
+  // has a module of its own, that one is checked.
+  if (moduleRoot(realFolder) === root) {
+    return { root };
+  }
+  const outside = ancestors(dir).filter((at) => isIn(folder, at) && !liesIn(at, [folder]));
+  return { root, link: outside.at(-1) ?? dir };
+}
+
+/** Returns the innermost of the folders that lead to a directory or to one above it. The path of the directory has no links. */
+export function realOwnerOf(realDir: string, folders: readonly string[]): string | undefined {
+  return ancestors(realDir)
+    .map((at) => folders.find((folder) => realPath(folder) === at))
+    .find((folder) => folder !== undefined);
 }
 
 /**
@@ -41,6 +67,7 @@ export function liesIn(dir: string, folders: readonly string[]): boolean {
   return innermost(dir, folders) !== undefined && target !== undefined && innermost(target, targets) !== undefined;
 }
 
+/** Returns where links lead, or undefined when nothing is there. */
 function realPath(dir: string): string | undefined {
   try {
     return realpathSync.native(dir);
@@ -59,8 +86,9 @@ function ancestors(dir: string): string[] {
   return parent === dir ? [dir] : [dir, ...ancestors(parent)];
 }
 
-function isBelow(root: string, dir: string): boolean {
-  return ancestors(dir).slice(1).includes(root);
+/** Tells whether a path is dir or lies below it. */
+function isIn(dir: string, at: string): boolean {
+  return ancestors(at).includes(dir);
 }
 
 function isFile(file: string): boolean {
