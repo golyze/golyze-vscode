@@ -80,7 +80,7 @@ suite('a folder that is a link to a part of a module', () => {
     const link = await openThroughLink(path.join(second, 'sub'), 'open-part-link');
 
     assert.deepEqual(messages, [
-      `golyze needs the root of the module, ${second}, and does not check the files that belong to it in ${link}. Open its files from the folder ${second}, which is open too.`,
+      `Open its files from the folder ${second}, which is open too. golyze needs the root of the module, ${second}, and does not check the files that belong to it in ${link}.`,
     ]);
     assert.deepEqual(commands, []);
   });

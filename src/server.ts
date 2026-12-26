@@ -167,7 +167,7 @@ export class FolderServer {
     const { root, message, offer = '', forceNewWindow = false } = module;
     const from = this.checkedFrom(root);
     if (from !== undefined) {
-      const open = `${message} Open its files from the folder ${from}, which is open too.`;
+      const open = `Open its files from the folder ${from}, which is open too. ${message}`;
       this.log.warn(open);
       await vscode.window.showWarningMessage(open);
     } else if (await this.offerRoot(`${message}${offer}`)) {

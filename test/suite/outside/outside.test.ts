@@ -99,7 +99,7 @@ suite('a link in a folder that leads out of it', () => {
     await waitFor(() => messages.length > 0, 'a message');
     await sleep(1000);
     assert.deepEqual(messages, [
-      `golyze does not check the module ${second} through the link ${link}, which leads out of the folder. Open its files from the folder ${second}, which is open too.`,
+      `Open its files from the folder ${second}, which is open too. golyze does not check the module ${second} through the link ${link}, which leads out of the folder.`,
     ]);
     await waitForFinding((await open(path.join(second, 'main.go'))).uri);
   });
