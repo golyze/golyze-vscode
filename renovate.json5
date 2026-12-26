@@ -1,0 +1,66 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+
+  "extends": [
+    "config:best-practices",
+    ":dependencyDashboard",
+    ":semanticCommits",
+    ":separateMajorReleases",
+    ":automergeDisabled",
+  ],
+
+  // actions.lock holds the commits, so uses: lines stay on version tags.
+  "ignorePresets": ["helpers:pinGitHubActionDigests"],
+
+  "enabledManagers": ["github-actions", "mise", "npm"],
+
+  // Wait after a release to reduce supply-chain risk.
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
+  "prCreation": "not-pending",
+  "internalChecksFilter": "strict",
+  // By default a security update does not wait.
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": "3 days",
+  },
+
+  // This would change many indirect packages at once, more than anyone reviews.
+  "lockFileMaintenance": {
+    "enabled": false,
+  },
+
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "matchPackageNames": ["/^actions//"],
+      "groupName": "github-actions (official)",
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "matchPackageNames": ["!/^actions//"],
+      "groupName": "github-actions (third-party)",
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "packages of the tests and the linter",
+    },
+    // The oldest VS Code that the extension supports, and the types of its API.
+    // Raising it takes the updates away from people with an older one.
+    {
+      "matchManagers": ["npm"],
+      "matchDepNames": ["vscode", "@types/vscode"],
+      "enabled": false,
+    },
+    // The Node.js of that VS Code.
+    {
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false,
+    },
+  ],
+}

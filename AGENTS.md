@@ -26,6 +26,8 @@ The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VER
 - `optionalDependencies`: the tools that build, package and publish it.
 - `devDependencies`: everything else, for the tests, the linter and the type check.
 
+Renovate opens a pull request for a version that is three days old, as `renovate.json5` says. `.npmrc` makes npm wait as long before it adds an indirect package. Renovate does not update `actions.lock`: when its pull request changes a `uses:` line, run `gh actions-lock` on its branch and commit the lockfile.
+
 ## Tests
 
 - `test/harness` downloads VS Code and starts it with a new profile and a copy of a directory of `test/fixtures`. A new kind of run calls `runSuite` from there.
