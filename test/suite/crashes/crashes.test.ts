@@ -33,7 +33,9 @@ suite('a golyze that fails in one of several folders', () => {
       const before = serverStarts().length;
       process.kill(server.pid, 'SIGKILL');
       if (crashes < 5) {
-        server = await waitForServer(before);
+        server = await waitForServer(before).catch((cause: unknown) => {
+          throw new Error(`no restart after crash ${crashes}\nmessages: ${messages.join('\n')}\n${log()}`, { cause });
+        });
         await waitForFinding(document.uri);
       }
     }
