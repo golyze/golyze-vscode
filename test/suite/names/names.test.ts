@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import { open, waitFor } from '../extension';
-import { files, isRunning, serverStarts } from '../golyze';
+import { files, install, isRunning, serverStarts } from '../golyze';
 import { answerNext, messages, record } from '../messages';
 
 const root = path.join(files.dir, 'ws');
@@ -47,6 +47,8 @@ suite('folders with the same name', () => {
       writeFileSync(path.join(dir, 'go.mod'), 'module example.com/api\n\ngo 1.24\n');
     }
     record();
+    // The settings of the folder name it.
+    install(path.join(second, 'bin', 'golyze'));
     await open(path.join(first, 'main.go'));
     await waitForServers(first, second);
   });
