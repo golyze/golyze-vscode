@@ -29,11 +29,22 @@ The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VER
 
 ## Trust
 
-golyze can run code of a repository, so it starts only in folders that the user trusts, and gets no other directory as `trusted`. A folder that is added to an open window starts nothing until the user has confirmed it in the question of `src/folders.ts`, unless it lies in one that has a server. The extension is therefore active from the start of each trusted window, to know which folders were added, and starts nothing before a Go file is open. Do not replace the question with `vscode.workspace.isTrusted`: when the user does not trust an added folder, VS Code adds it all the same, and `isTrusted` stays true until the extensions end, which a debug session holds up.
+golyze can run code of a repository, so it starts only in folders that the user trusts, and gets no other directory as `trusted`. A folder that is added to an open window starts nothing until the user has confirmed it in the question of `src/folders.ts`, unless it lies in one that has a server. When VS Code restarts the extensions for it, as for the second folder of a window or a new first one, it counts as open from the start, and only the trust of VS Code decides. The extension is therefore active from the start of each trusted window, to know which folders were added, and starts nothing before a Go file is open or the restart command is used. Do not replace the question with `vscode.workspace.isTrusted`: when the user does not trust an added folder, VS Code adds it all the same, and `isTrusted` stays true until the extensions end, which a debug session holds up.
 
 ## GitHub Actions
 
 `uses:` lines stay on version tags, and `.github/workflows/actions.lock` pins them to commits. After adding or changing a `uses:` line, run `gh actions-lock` and commit the updated lockfile. Use only actions that the workflows of `golyze/golyze` use too.
+
+## Releases
+
+The extension has its own versions, which do not follow those of golyze. People install the `golyze.vsix` of the latest release, as the README says, so the name of the file stays.
+
+1. In a pull request, set the new version with `npm version --no-git-tag-version <version>`, and merge it.
+2. When CI has passed on that commit of `main`, start the workflow [Release](.github/workflows/release.yaml) there with `gh workflow run release.yaml --ref main`. On a branch it builds the file and tests it on macOS and Linux, and publishes nothing.
+3. An administrator pushes the tag of the version to that commit: `git tag v<version> <commit>`, then `git push origin v<version>`.
+4. `gh workflow run release.yaml --ref v<version>` builds and tests the file again, and publishes it as the release of the tag. The release and the tag cannot be changed afterwards. When the workflow fails, re-run its failed jobs.
+
+An agent does steps 3 and 4 only when a maintainer has asked for that release.
 
 ## Commits and PRs
 

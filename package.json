@@ -54,7 +54,8 @@
   },
   "files": [
     "LICENSE",
-    "dist/extension.js"
+    "dist/extension.js",
+    "dist/licenses.txt"
   ],
   "scripts": {
     "lint": "eslint .",

@@ -20,9 +20,11 @@ async function main(): Promise<void> {
       ],
       { stdio: 'inherit' },
     );
+    const binaries = await golyzeBinaries(path.join(dir, 'golyze'));
+    execFileSync(binaries.current, ['--version'], { stdio: 'inherit' });
     await runSuite({
       executable,
-      binaries: await golyzeBinaries(path.join(dir, 'golyze')),
+      binaries,
       suites: ['installed', 'activation', 'findings'],
       workspace: 'workspace',
       // VS Code needs an extension under development to run tests. This one
