@@ -28,6 +28,12 @@ const patience = 5000;
  */
 const closingPatience = 3000;
 
+/** How long a restarted server that failed to start may take to end. */
+const grace = 1000;
+
+/** What the client says of a restart that fails, which names no folder and no remedy. */
+const restartFailures = ["golyze client: couldn't create connection to server.", 'Restarting server failed'];
+
 /** The processes of all clients that run, also of folders that were removed. */
 const running = new Set<ChildProcess>();
 
@@ -191,6 +197,8 @@ export class FolderServer {
 class Client extends LanguageClient {
   private ended?: Promise<void>;
   private started = false;
+  /** How often the connection to a server has closed by itself. */
+  private closes = 0;
   private readonly processes = new Set<ChildProcess>();
   private readonly crashes: ErrorHandler;
   /** The open files that the server has. */
@@ -230,6 +238,7 @@ class Client extends LanguageClient {
           return { action: ErrorAction.Continue, handled: true };
         },
         closed: async () => {
+          this.closes++;
           if (!this.started || this.ended) {
             return { action: CloseAction.DoNotRestart, handled: true };
           }
@@ -337,12 +346,36 @@ class Client extends LanguageClient {
     return this.ended;
   }
 
-  // begin() tells about a failed start without the stack that the client shows,
-  // and what fails because the server was asked to end is no news to the user.
+  // After a crash the client calls this again, and only logs what comes of it.
+  override async start(): Promise<void> {
+    const restart = this.started;
+    const closes = this.closes;
+    try {
+      await super.start();
+    } catch (error) {
+      if (restart) {
+        void this.tellIfGivenUp(closes);
+      }
+      throw error;
+    }
+  }
+
+  // A server that ends is restarted, or the crashes are told. Nothing follows one
+  // that could not be spawned, or that refused to initialize and lives on.
+  private async tellIfGivenUp(closes: number): Promise<void> {
+    await sleep(grace);
+    if (!this.ended && this.closes === closes) {
+      void this.tellNotStarted();
+      void this.end();
+    }
+  }
+
+  // begin() and tellIfGivenUp() tell about a failed start without what the client
+  // shows, and what fails because the server was asked to end is no news.
   override error(message: string, data?: unknown, showNotification: boolean | 'force' = true): void {
     // The client would show what it logs, with the links that VS Code makes of paths.
     super.error(message, data, false);
-    if (this.started && !this.ended && showNotification) {
+    if (this.started && !this.ended && showNotification && !restartFailures.includes(message)) {
       void this.tellFailure(data instanceof Error ? `${message}\n${data.message}` : message);
     }
   }
