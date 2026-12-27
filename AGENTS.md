@@ -23,6 +23,7 @@ In CI, `.github/actions/setup` installs Node.js and pnpm. Before CI builds the `
 - `pnpm run typecheck`: tsrs, the port of the TypeScript compiler to Rust, for the extension and the tests.
 - `pnpm run build`: bundles the extension into `dist`.
 - `pnpm run test:window`: builds, then runs the whole extension without VS Code, in a few seconds. `pnpm run test:window link` runs only the tests whose name has `link`.
+- `pnpm run test:properties`: runs the same way, for about a minute, with random programs, folders, links and orders of events. Run it alone, since its waits end too early on a busy machine. CI runs it on each pull request, and with another `SEED` every day.
 - `pnpm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
 - `pnpm run package`, then `pnpm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
 
@@ -40,7 +41,7 @@ Renovate opens a pull request for a version that is three days old, as `renovate
 
 ## Tests
 
-- `test/window` runs the bundled extension without VS Code: `vscode.ts` and `window.ts` stand in for the API, while the language client, the processes and golyze are the real ones, and waits are ten times shorter. `test/window/rules` has a test for each bug that was fixed. Fix a bug by adding one there first, and see it fail without the fix: `GOLYZE_BUNDLE` names another `extension.js` to run. `pnpm test` runs these tests too, with the Node.js of VS Code, which is older and differs, for example in `realpathSync`. `pnpm test none` runs only them. What the API does is only as true as these two files, so what depends on VS Code itself, such as what it shows, belongs in `test/suite`.
+- `test/window` runs the bundled extension without VS Code: `vscode.ts` and `window.ts` stand in for the API, while the language client, the processes and golyze are the real ones, and waits are ten times shorter. `test/window/rules` has a test for each bug that was fixed. Fix a bug by adding one there first, and see it fail without the fix: `GOLYZE_BUNDLE` names another `extension.js` to run. `pnpm test` runs these tests too, with the Node.js of VS Code, which is older and differs, for example in `realpathSync`. `pnpm test none` runs only them. `test/window/properties` has the rules that hold for all inputs, such as that a closed window leaves no program behind. When a bug comes from an input or an event that they never try, add that to them too. A failure prints the smallest case that it found and the seed: write that case as a test in `rules`. What the API does is only as true as these two files, so what depends on VS Code itself, such as what it shows, belongs in `test/suite`.
 - `test/harness` downloads VS Code and starts it with a new profile and a copy of a directory of `test/fixtures`. A new kind of run calls `runSuite` from there.
 - `test/suite` holds the tests, which run inside VS Code with Mocha. `runSuite` takes the directories of `test/suite` to run.
 - A window with several folders opens a `.code-workspace` file of `test/fixtures/folders`. A test adds and removes folders only after the first one: another first folder restarts the extensions, and the tests with them.

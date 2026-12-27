@@ -62,7 +62,7 @@ async function main(): Promise<void> {
     for (const name of names) {
       console.log(`Window: ${name}`);
       if (name === 'none') {
-        execFileSync(executable, [path.join(__dirname, 'runWindow.js')], {
+        execFileSync(executable, [path.join(__dirname, 'runWindow.js'), 'rules'], {
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', GOLYZE_BINARY: binaries.current },
           stdio: 'inherit',
         });
