@@ -19,7 +19,7 @@ import {
 } from 'vscode-languageclient/node';
 import { closeAfterExit, findBinary, Unusable } from './binary';
 import { labelOf } from './label';
-import { escaped, onOneLine, quotedIfNeeded, showError, showInformation, showWarning } from './message';
+import { showError, showInformation, showWarning, Text, text } from './message';
 import { type OutsideModule, outsideModule, placeOf, targetOf, writtenTarget } from './module';
 
 /** How long a server may take to end by itself. */
@@ -44,9 +44,6 @@ const running = new Set<ChildProcess>();
 export async function endBeforeClosing(): Promise<void> {
   await Promise.all([...running].map((child) => exited(child, closingPatience)));
 }
-
-/** A text about paths. The function writes them as the log or a message has them. */
-type TextOf = (write: (path: string) => string) => string;
 
 /** The golyze lsp of a workspace folder. */
 export class FolderServer {
@@ -76,7 +73,7 @@ export class FolderServer {
    * Starts the server, after the one that runs has ended. Returns why there is no
    * golyze to run, if so, and does not wait until the server is ready.
    */
-  restart(): Promise<string | undefined> {
+  restart(): Promise<Text | undefined> {
     const { signal } = this.supersede();
     return new Promise((resolve) => {
       void this.enqueue(async () => {
@@ -158,7 +155,7 @@ export class FolderServer {
     return this.hasStayed() ? [writtenTarget(this.folder.uri.fsPath, this.target)] : [];
   }
 
-  private async find(signal: AbortSignal, unusable: (reason: string) => void): Promise<string | undefined> {
+  private async find(signal: AbortSignal, unusable: (reason: Text) => void): Promise<string | undefined> {
     const cwd = this.folder.uri.fsPath;
     // A shared workspace file can name a repository that is not cloned. Node.js
     // then reports the missing working directory as a missing golyze.
@@ -175,8 +172,8 @@ export class FolderServer {
       if (!(error instanceof Unusable)) {
         throw error;
       }
-      this.log.error(`No server in ${this.folder.uri.fsPath}: ${error.message}`);
-      unusable(error.message);
+      this.log.error(`No server in ${this.folder.uri.fsPath}: ${error.text.logged}`);
+      unusable(error.text);
       return undefined;
     }
   }
@@ -204,31 +201,34 @@ export class FolderServer {
   }
 
   private async tellAbove({ root }: OutsideModule): Promise<void> {
-    const message: TextOf = (write) =>
-      `golyze needs the root of the module, ${write(root)}, and does not check the files that belong to it in ${write(this.folder.uri.fsPath)}.`;
+    const message = text`golyze needs the root of the module, ${Text.name(root)}, and does not check the files that belong to it in ${Text.name(this.folder.uri.fsPath)}.`;
     await this.tellOutside({ root, message });
   }
 
   private async tellLinked(root: string, link: string): Promise<void> {
-    const message: TextOf = (write) =>
-      `golyze does not check the module ${write(root)} through the link ${write(link)}, which leads out of the folder.`;
+    const message = text`golyze does not check the module ${Text.name(root)} through the link ${Text.name(link)}, which leads out of the folder.`;
     // The folder of this window is checked, and stays open.
-    await this.tellOutside({ root, message, offer: ' Open the root of the module to check it.', forceNewWindow: true });
+    await this.tellOutside({
+      root,
+      message,
+      offer: text` Open the root of the module to check it.`,
+      forceNewWindow: true,
+    });
   }
 
   /** Offers to open the root of a module, unless an open folder has it checked already. */
   private async tellOutside(module: {
     root: string;
-    message: TextOf;
+    message: Text;
     /** What to add to the message when the button is there. */
-    offer?: string;
+    offer?: Text;
     forceNewWindow?: boolean;
   }): Promise<void> {
-    const { root, message, offer = '', forceNewWindow = false } = module;
+    const { root, message, offer = text``, forceNewWindow = false } = module;
     const from = this.checkedFrom(root);
     if (from !== undefined) {
-      await this.warn((write) => `Open its files from the folder ${write(from)}, which is open too. ${message(write)}`);
-    } else if (await this.offerRoot((write) => `${message(write)}${offer}`)) {
+      await this.warn(text`Open its files from the folder ${Text.name(from)}, which is open too. ${message}`);
+    } else if (await this.offerRoot(text`${message}${offer}`)) {
       await vscode.commands.executeCommand('vscode.openFolder', this.folder.uri.with({ path: root }), {
         forceNewWindow,
       });
@@ -236,15 +236,15 @@ export class FolderServer {
   }
 
   /** Shows a message, and returns whether the user wants to open the root of the module. */
-  private async offerRoot(message: TextOf): Promise<boolean> {
+  private async offerRoot(message: Text): Promise<boolean> {
     const open = 'Open Module Root';
     return (await this.warn(message, open)) === open;
   }
 
   /** Logs a text with the paths as they are, and shows it. */
-  private warn(text: TextOf, ...buttons: string[]): Thenable<string | undefined> {
-    this.log.warn(text((path) => path));
-    return showWarning(text(quotedIfNeeded), ...buttons);
+  private warn(message: Text, ...buttons: string[]): Thenable<string | undefined> {
+    this.log.warn(message.logged);
+    return showWarning(message, ...buttons);
   }
 }
 
@@ -292,7 +292,7 @@ class Client extends LanguageClient {
               this.processes.forEach((child) => child.kill('SIGKILL'));
             } else if (!this.ended) {
               void this.tellWithLog(
-                `${this.binary} lsp was stopped${inFolder(folder)}, because it wrote invalid output.`,
+                text`${Text.name(this.binary)} lsp was stopped${inFolder(folder)}, because it wrote invalid output.`,
               );
               void this.end();
             }
@@ -317,10 +317,16 @@ class Client extends LanguageClient {
             return { action: CloseAction.DoNotRestart, handled: true };
           }
           const result = await this.crashes.closed();
+          if (result.message === undefined) {
+            return result;
+          }
           // The default message has the name of the client, which all folders share.
-          // A line break in the name of this one would pass for one of the message.
-          const message = result.message?.replace('server crashed', () => `server${escaped(inFolder(folder))} crashed`);
-          return { ...result, message };
+          const [server, crashes = text``] = result.message
+            .split(' crashed ', 2)
+            .map((part) => Text.from(part, folder.uri.fsPath));
+          const message = text`${server}${inFolder(folder)} crashed ${crashes}`;
+          void this.tellFailure(message);
+          return { ...result, message: message.logged, handled: true };
         },
       },
       // begin() or tellIfGivenUp() tells why there is no server.
@@ -399,10 +405,10 @@ class Client extends LanguageClient {
   }
 
   private tellNotStarted(): Promise<void> {
-    return this.tellWithLog(`${this.binary} lsp did not start${inFolder(this.folder)}.`);
+    return this.tellWithLog(text`${Text.name(this.binary)} lsp did not start${inFolder(this.folder)}.`);
   }
 
-  private async tellWithLog(message: string): Promise<void> {
+  private async tellWithLog(message: Text): Promise<void> {
     const show = 'Show Log';
     if ((await showError(message, show)) === show) {
       this.log.show();
@@ -476,13 +482,15 @@ class Client extends LanguageClient {
     super.error(message, data, false);
     const told = restartFailures.includes(message) || isBrokenPipe(data);
     if (this.started && !this.ended && showNotification && !told) {
-      void this.tellFailure(data instanceof Error ? `${message}\n${data.message}` : message);
+      void this.tellFailure(
+        Text.from(data instanceof Error ? `${message}\n${data.message}` : message, this.folder.uri.fsPath),
+      );
     }
   }
 
-  private async tellFailure(message: string): Promise<void> {
+  private async tellFailure(message: Text): Promise<void> {
     const show = 'Go to output';
-    if ((await showError(onOneLine(message, this.folder.uri.fsPath), show)) === show) {
+    if ((await showError(message, show)) === show) {
       this.log.show(true);
     }
   }
@@ -522,7 +530,7 @@ class Client extends LanguageClient {
       this.tellUnchecked(vscode.workspace.textDocuments.filter((document) => this.has(document)));
       return;
     }
-    const line = onOneLine(message, this.folder.uri.fsPath);
+    const line = Text.from(message, this.folder.uri.fsPath);
     switch (type) {
       case MessageType.Error:
         void showError(line);
@@ -537,8 +545,8 @@ class Client extends LanguageClient {
 }
 
 /** " in <folder>" for a message, which needs it only when several folders are open. */
-function inFolder(folder: vscode.WorkspaceFolder): string {
-  return (vscode.workspace.workspaceFolders?.length ?? 0) > 1 ? ` in ${labelOf(folder)}` : '';
+function inFolder(folder: vscode.WorkspaceFolder): Text {
+  return (vscode.workspace.workspaceFolders?.length ?? 0) > 1 ? text` in ${labelOf(folder)}` : text``;
 }
 
 /**

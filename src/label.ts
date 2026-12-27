@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import * as vscode from 'vscode';
-import { quotedIfNeeded } from './message';
+import { Text } from './message';
 
 /** The path of a folder as messages write it, with ~ for the home directory. */
 export function shortPathOf(folder: vscode.WorkspaceFolder): string {
@@ -14,9 +14,9 @@ export function shortPathOf(folder: vscode.WorkspaceFolder): string {
  * What a message calls a folder: its name, or its path when another folder of the
  * window has that name too. One with a comma is in quotes, since messages list folders.
  */
-export function labelOf(folder: vscode.WorkspaceFolder): string {
+export function labelOf(folder: vscode.WorkspaceFolder): Text {
   const shared = vscode.workspace.workspaceFolders?.some(
     (other) => other.name === folder.name && other.uri.toString() !== folder.uri.toString(),
   );
-  return quotedIfNeeded(shared ? shortPathOf(folder) : folder.name);
+  return Text.name(shared ? shortPathOf(folder) : folder.name);
 }
