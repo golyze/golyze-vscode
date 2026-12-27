@@ -1,6 +1,9 @@
 // Runs the tests with the extension loaded from this directory. Arguments name
-// the windows to run, all without one.
+// the windows to run, all without one. "none" is the tests that need no window, with
+// the Node.js of VS Code, which is older than the one that runs this.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { golyzeBinaries, recorded } from './harness/golyze';
 import { downloadVSCode, root, runMain, runSuite, type SuiteRun, type TestFiles, withTempDir } from './harness/vscode';
@@ -52,12 +55,19 @@ const windows: Record<string, Pick<SuiteRun, 'suites'> & Partial<SuiteRun>> = {
 };
 
 async function main(): Promise<void> {
-  const names = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(windows);
+  const names = process.argv.length > 2 ? process.argv.slice(2) : ['none', ...Object.keys(windows)];
   const executable = await downloadVSCode();
   await withTempDir(async (dir) => {
     const binaries = await golyzeBinaries(dir);
     for (const name of names) {
       console.log(`Window: ${name}`);
+      if (name === 'none') {
+        execFileSync(executable, [path.join(__dirname, 'runWindow.js')], {
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', GOLYZE_BINARY: binaries.current },
+          stdio: 'inherit',
+        });
+        continue;
+      }
       await runSuite({
         workspace: 'workspace',
         ...windows[name],

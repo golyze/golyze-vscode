@@ -1,6 +1,7 @@
 // Runs the bundled extension from activate() to deactivate() without VS Code: its
 // API is made of plain objects, the language client, the processes and golyze are
 // the real ones.
+import childProcess from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -56,7 +57,7 @@ interface Provider {
 }
 
 /** A file that is open in an editor. */
-class Document {
+export class Document {
   readonly languageId: string;
   readonly fileName: string;
   readonly isClosed = false;
@@ -102,6 +103,8 @@ export class Window {
   readonly errors: unknown[] = [];
   /** The VS Code commands that were run, with their arguments. */
   readonly commands: string[] = [];
+  /** Called right after the extension has started a program in a directory. */
+  onStart: (dir: string) => void = () => {};
   /** Decides which button of a message is pressed. */
   answer: (message: Message) => string | undefined | Promise<string | undefined> = () => undefined;
 
@@ -166,11 +169,11 @@ export class Window {
     return [...this.providers].some(({ filters }) => matches(filters, document));
   }
 
-  /** Asks for code actions, as VS Code does for the file in front. */
-  askForActions(document: Document): void {
+  /** Asks for code actions, as VS Code does for the file in front, or for one kind, as it does before a save. */
+  askForActions(document: Document, only?: string): void {
     for (const { kind, filters, provider } of this.providers) {
       if (kind === 'registerCodeActionsProvider' && matches(filters, document)) {
-        const context = { diagnostics: [], triggerKind: 2 };
+        const context = { diagnostics: [], triggerKind: 2, only: only && { value: only } };
         const { token } = new CancellationTokenSource();
         Promise.resolve(provider.provideCodeActions(document, new Range(0, 0, 1, 0), context, token)).catch(() => {});
       }
@@ -209,8 +212,20 @@ export class Window {
 
   /** Evaluates the bundle with the modules that it gets from this window. */
   private load(home: string): Extension {
+    const watched =
+      <Args extends [string, string[], { cwd: string }, ...unknown[]], Child>(start: (...args: Args) => Child) =>
+      (...args: Args): Child => {
+        const child = start(...args);
+        this.onStart(args[2].cwd);
+        return child;
+      };
     const modules: Record<string, unknown> = {
       vscode: this.api(),
+      'node:child_process': {
+        ...childProcess,
+        spawn: watched(childProcess.spawn as (...args: [string, string[], { cwd: string }]) => unknown),
+        execFile: watched(childProcess.execFile as (...args: [string, string[], { cwd: string }]) => unknown),
+      },
       'node:os': { ...os, homedir: () => home },
       'node:timers/promises': {
         ...timers,
