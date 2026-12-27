@@ -20,7 +20,7 @@ suite('several folders without a golyze', () => {
 
   test('are not told before a Go file is open', async () => {
     await waitFor(() => golyze().isActive, 'the activation of golyze');
-    await open('golyze.yaml');
+    await open('.golyze.yaml');
     await sleep(2000);
     assert.deepEqual(messages, []);
   });

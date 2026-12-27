@@ -7,12 +7,12 @@ import { open, waitFor } from '../extension';
 import { folder, serverStarts } from '../golyze';
 import { messages, record } from '../messages';
 
-suite('a folder below go.mod that has no golyze.yaml at first', () => {
-  test('is told once a golyze.yaml applies to an open file', async () => {
+suite('a folder below go.mod that has no .golyze.yaml at first', () => {
+  test('is told once a .golyze.yaml applies to an open file', async () => {
     const dir = folder().uri.fsPath;
     const root = path.dirname(dir);
-    const removed = path.join(root, 'golyze.yaml.removed');
-    renameSync(path.join(root, 'golyze.yaml'), removed);
+    const removed = path.join(root, '.golyze.yaml.removed');
+    renameSync(path.join(root, '.golyze.yaml'), removed);
     record();
 
     const document = await open('greet.go');
@@ -20,7 +20,7 @@ suite('a folder below go.mod that has no golyze.yaml at first', () => {
     await sleep(3000);
     assert.deepEqual(messages, []);
 
-    renameSync(removed, path.join(dir, 'golyze.yaml'));
+    renameSync(removed, path.join(dir, '.golyze.yaml'));
     const save = async () => {
       const edit = new vscode.WorkspaceEdit();
       edit.insert(document.uri, new vscode.Position(document.lineCount, 0), '\n');

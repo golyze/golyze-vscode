@@ -10,7 +10,7 @@ export interface OutsideModule {
 
 /**
  * Returns the module of the Go files in a directory of a folder when golyze does not
- * check it from there, although a golyze.yaml applies to them. It follows links, as
+ * check it from there, although a .golyze.yaml applies to them. It follows links, as
  * golyze does to tell what is trusted, but not one of a file: go takes that for a file
  * of the directory which has the link.
  */
@@ -21,7 +21,7 @@ export function outsideModule(folder: string, dir: string): OutsideModule | unde
     return undefined;
   }
   const root = moduleRoot(realDir);
-  const configured = ancestors(realDir).some((at) => existsSync(path.join(at, 'golyze.yaml')));
+  const configured = ancestors(realDir).some((at) => existsSync(path.join(at, '.golyze.yaml')));
   if (root === undefined || !configured || isIn(realFolder, root)) {
     return undefined;
   }

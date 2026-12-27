@@ -216,7 +216,7 @@ suite('a folder whose path has the form of a link', () => {
   suiteSetup(() => {
     mkdirSync(part, { recursive: true });
     writeFileSync(path.join(module, 'go.mod'), 'module example.com/a\n\ngo 1.24\n');
-    copyFileSync(path.join(root, 'first', 'golyze.yaml'), path.join(module, 'golyze.yaml'));
+    copyFileSync(path.join(root, 'first', '.golyze.yaml'), path.join(module, '.golyze.yaml'));
     writeFileSync(path.join(part, 'part.go'), 'package part\n');
   });
 
@@ -311,7 +311,7 @@ suite('a folder whose path would look like something else', () => {
   suiteSetup(() => {
     mkdirSync(part, { recursive: true });
     writeFileSync(path.join(module, 'go.mod'), 'module example.com/x\n\ngo 1.24\n');
-    copyFileSync(path.join(root, 'first', 'golyze.yaml'), path.join(module, 'golyze.yaml'));
+    copyFileSync(path.join(root, 'first', '.golyze.yaml'), path.join(module, '.golyze.yaml'));
     writeFileSync(path.join(part, 'part.go'), 'package part\n');
   });
 
@@ -431,7 +431,7 @@ suite('a folder whose path would look like something else', () => {
 
     suiteSetup(() => {
       mkdirSync(path.join(outer, 'part'), { recursive: true });
-      for (const file of ['go.mod', 'golyze.yaml', path.join('part', 'part.go')]) {
+      for (const file of ['go.mod', '.golyze.yaml', path.join('part', 'part.go')]) {
         copyFileSync(path.join(module, file), path.join(outer, file));
       }
     });

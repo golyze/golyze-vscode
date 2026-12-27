@@ -133,6 +133,9 @@ suite('server', () => {
     });
 
     test('of the oldest golyze with a server', async () => {
+      // It reads the configuration only by its former name.
+      const dir = folder().uri.fsPath;
+      cpSync(path.join(dir, '.golyze.yaml'), path.join(dir, 'golyze.yaml'));
       const binary = install(path.join(files.dir, 'oldest', 'golyze'), files.oldest);
       await replaced(() => setPath(binary), binary);
     });

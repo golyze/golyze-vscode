@@ -296,7 +296,7 @@ class Client extends LanguageClient {
         didSave: async (document, next) => {
           if (this.has(document)) {
             await next(document);
-            // A golyze.yaml can apply by now. golyze says nothing about a link
+            // A .golyze.yaml can apply by now. golyze says nothing about a link
             // that it takes for a directory of the module which has it.
             this.tellUnchecked([document]);
           }
@@ -452,7 +452,7 @@ class Client extends LanguageClient {
 
   private show(type: MessageType, message: string): void {
     // It says how to trust a module in a client's settings, which this one does
-    // itself. golyze sends it once a golyze.yaml applies to a file of the module,
+    // itself. golyze sends it once a .golyze.yaml applies to a file of the module,
     // which can be long after the file was opened.
     if (message.includes('initializationOptions')) {
       this.log.info(message);

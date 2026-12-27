@@ -7,8 +7,8 @@ The extension runs the golyze that you have installed. It includes none and down
 ## Requirements
 
 - VS Code 1.91 or later, on macOS or Linux. In WSL, over SSH and in containers, the extension runs on the remote side. Native Windows is not supported, because golyze has no release for it.
-- [golyze](https://github.com/golyze/golyze#installation) v0.0.4 or later.
-- A [`golyze.yaml`](https://github.com/golyze/golyze#getting-started) in the project. Without one, golyze checks nothing.
+- [golyze](https://github.com/golyze/golyze#installation) v0.0.8 or later, the first that reads `.golyze.yaml`.
+- A [`.golyze.yaml`](https://github.com/golyze/golyze#getting-started) in the project. Without one, golyze checks nothing.
 
 ## Install and update
 
