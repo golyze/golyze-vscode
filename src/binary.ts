@@ -4,6 +4,7 @@ import { access, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import * as vscode from 'vscode';
+import { Text, text } from './message';
 
 /** How long the output of a program that has ended may still be read. */
 const drain = 1000;
@@ -24,7 +25,11 @@ export function closeAfterExit(child: ChildProcess): void {
 }
 
 /** Why there is no golyze to run, as a message for the user. */
-export class Unusable extends Error {}
+export class Unusable extends Error {
+  constructor(readonly text: Text) {
+    super(text.logged);
+  }
+}
 
 /** Decides about the start of a program that looks whether it can be used. */
 export interface Permit {
@@ -45,11 +50,13 @@ export async function findBinary(folder: vscode.WorkspaceFolder, permit: Permit)
   if (value === undefined || value === '') {
     const binary = await onPath('golyze');
     if (binary === undefined) {
-      throw new Unusable('There is no golyze on the PATH. Install it, or set golyze.path.');
+      throw new Unusable(text`There is no golyze on the PATH. Install it, or set golyze.path.`);
     }
     const reason = await whyNot(binary, cwd, permit);
     if (reason !== undefined) {
-      throw new Unusable(`The golyze on the PATH, ${binary}, cannot be used: ${reason}.`);
+      throw new Unusable(
+        text`The golyze on the PATH, ${Text.name(binary)}, cannot be used: ${Text.from(reason, cwd)}.`,
+      );
     }
     return binary;
   }
@@ -60,9 +67,7 @@ export async function findBinary(folder: vscode.WorkspaceFolder, permit: Permit)
     // Naming the folder here would give each one a text of its own, and the message
     // that joins those of several folders would be cut off.
     throw new Unusable(
-      `golyze.path cannot be used. Value: ${JSON.stringify(value)}. ` +
-        `Path: ${binary}. Reason: ${problem}. ` +
-        'It has to be an absolute path, or become one after ~/ at the start, ${userHome} and ${workspaceFolder} are replaced.',
+      text`golyze.path cannot be used. Value: ${Text.from(JSON.stringify(value), cwd)}. Path: ${Text.name(binary)}. Reason: ${Text.from(problem, cwd)}. It has to be an absolute path, or become one after ~/ at the start, \${userHome} and \${workspaceFolder} are replaced.`,
     );
   }
   return binary;
@@ -131,7 +136,7 @@ async function whyNot(binary: string, cwd: string, { signal, mayStart }: Permit)
   // A folder that leads elsewhere by now has ended this start.
   signal.throwIfAborted();
   if (!permitted) {
-    throw new Unusable('It cannot be found out where the links in the path of the folder lead.');
+    throw new Unusable(text`It cannot be found out where the links in the path of the folder lead.`);
   }
   return new Promise((resolve, reject) => {
     const child = execFile(binary, ['lsp', '--help'], { cwd, signal }, (error, _stdout, stderr) => {

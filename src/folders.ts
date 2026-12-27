@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { labelOf, shortPathOf } from './label';
-import { asText, quoted, showError, showInformation } from './message';
+import { showError, showInformation, Text, text } from './message';
 import { liesIn, ownerOf, realOwnerOf, targetOf } from './module';
 import { FolderServer } from './server';
 
@@ -29,11 +29,14 @@ function isGo(document: vscode.TextDocument): boolean {
 }
 
 /** The question whether golyze may start in folders. */
-function questionAbout(folders: vscode.WorkspaceFolder[]): string {
+function questionAbout(folders: vscode.WorkspaceFolder[]): Text {
   // Not the name alone: VS Code keeps one of two notifications with the same
   // text, and folders with the same name can be added one after the other.
-  const paths = folders.map((folder) => quoted(shortPathOf(folder))).join(', ');
-  return `golyze can run code of ${paths}, such as ${folders.length > 1 ? 'their' : 'its'} Go rules. Start it there?`;
+  const paths = Text.join(
+    folders.map((folder) => Text.quoted(shortPathOf(folder))),
+    ', ',
+  );
+  return text`golyze can run code of ${paths}, such as ${folders.length > 1 ? text`their` : text`its`} Go rules. Start it there?`;
 }
 
 /**
@@ -161,7 +164,7 @@ export class FolderServers implements vscode.Disposable {
   private nextGroup(): vscode.WorkspaceFolder[] {
     const folders = this.stillPending([...this.pending.values()].filter((folder) => this.unasked.has(folder)));
     let count = 1;
-    while (count < folders.length && asText(questionAbout(folders.slice(0, count + 1))).length <= longestMessage) {
+    while (count < folders.length && questionAbout(folders.slice(0, count + 1)).shown.length <= longestMessage) {
       count++;
     }
     this.unasked = new Set(folders.slice(count));
@@ -228,18 +231,21 @@ export class FolderServers implements vscode.Disposable {
     if (!this.running) {
       return;
     }
-    const problems = new Map<FolderServer, string>();
+    const problems = new Map<FolderServer, Text>();
     const tell = () => {
-      const names = new Map<string, string[]>();
+      const names = new Map<string, { problem: Text; names: Text[] }>();
       for (const server of servers) {
         const problem = problems.get(server);
         if (problem !== undefined) {
-          names.set(problem, [...(names.get(problem) ?? []), labelOf(server.folder)]);
+          names.set(problem.logged, {
+            problem,
+            names: [...(names.get(problem.logged)?.names ?? []), labelOf(server.folder)],
+          });
         }
       }
       problems.clear();
       if (names.size > 0) {
-        void this.tellUnusable(names);
+        void this.tellUnusable([...names.values()]);
       }
     };
     const all = Promise.all(
@@ -257,11 +263,14 @@ export class FolderServers implements vscode.Disposable {
     await Promise.all(servers.map((server) => server.settled()));
   }
 
-  private async tellUnusable(problems: Map<string, string[]>): Promise<void> {
+  private async tellUnusable(problems: { problem: Text; names: Text[] }[]): Promise<void> {
     const several = this.size > 1;
-    const message = [...problems]
-      .map(([problem, names]) => (several ? `golyze did not start in ${names.join(', ')}: ${problem}` : problem))
-      .join(' ');
+    const message = Text.join(
+      problems.map(({ problem, names }) =>
+        several ? text`golyze did not start in ${Text.join(names, ', ')}: ${problem}` : problem,
+      ),
+      ' ',
+    );
     const show = 'Show Installation';
     if ((await showError(message, show)) === show) {
       await vscode.env.openExternal(vscode.Uri.parse(installation));
