@@ -72,7 +72,9 @@
     "pretest": "node esbuild.mjs && tsrs",
     "test": "node out/test/runTests.js",
     "pretest:window": "node esbuild.mjs && tsrs",
-    "test:window": "node out/test/runWindow.js",
+    "test:window": "node out/test/runWindow.js rules",
+    "pretest:properties": "node esbuild.mjs && tsrs",
+    "test:properties": "node out/test/runWindow.js properties",
     "package": "node esbuild.mjs && TZ=UTC SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node node_modules/@vscode/vsce/vsce package --no-dependencies --out golyze.vsix",
     "pretest:vsix": "tsrs",
     "test:vsix": "node out/test/runVsix.js"
@@ -90,6 +92,7 @@
     "@types/vscode": "1.91.0",
     "@types/ws": "8.18.2",
     "@vscode/test-electron": "4.0.0",
+    "fast-check": "5.0.1",
     "mocha": "11.8.2",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",

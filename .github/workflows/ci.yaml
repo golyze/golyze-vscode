@@ -44,7 +44,6 @@ jobs:
 
   test-window:
     name: test (without VS Code)
-    if: ${{ !inputs.golyze-main-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -58,6 +57,12 @@ jobs:
           cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm run test:window
+      # Not beside other tests: on a busy machine, waits end too early.
+      - run: pnpm run test:properties
+        env:
+          # The same cases for each pull request, so that none fails for a bug
+          # that it did not add. The daily run tries others.
+          SEED: ${{ github.event_name == 'schedule' && github.run_number || 1 }}
 
   test:
     name: test (VS Code ${{ matrix.vscode }})

@@ -1,7 +1,7 @@
 // Runs the bundled extension from activate() to deactivate() without VS Code: its
 // API is made of plain objects, the language client, the processes and golyze are
 // the real ones.
-import childProcess from 'node:child_process';
+import childProcess, { type ChildProcess } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -99,6 +99,8 @@ export class Window {
   readonly messages: Message[] = [];
   /** The lines of the output channel. */
   readonly log: string[] = [];
+  /** When each line of the log was written, in ms. */
+  readonly logTimes: number[] = [];
   /** What the extension has thrown while the window closed. */
   readonly errors: unknown[] = [];
   /** The VS Code commands that were run, with their arguments. */
@@ -114,6 +116,7 @@ export class Window {
   private readonly events = new Map<string, EventEmitter>();
   private readonly registered = new Map<string, (...args: unknown[]) => unknown>();
   private readonly providers = new Set<{ kind: string; filters: Filter[]; provider: Provider }>();
+  private readonly findings = new Set<Map<string, unknown[]>>();
   private readonly subscriptions: { dispose(): unknown }[] = [];
   private readonly extension: Extension;
   private closing?: Promise<void>;
@@ -123,6 +126,11 @@ export class Window {
     this.folders = folders.map(toFolder);
     this.extension = this.load(home);
     this.extension.activate({ subscriptions: this.subscriptions });
+  }
+
+  /** The directories of the folders that are open. */
+  get openFolders(): string[] {
+    return this.folders.map(({ uri }) => uri.fsPath);
   }
 
   open(file: string): Document {
@@ -169,6 +177,17 @@ export class Window {
     return [...this.providers].some(({ filters }) => matches(filters, document));
   }
 
+  /** How many findings the editor shows for a file. */
+  findingsOf(document: Document): number {
+    const key = document.uri.toString();
+    return [...this.findings].reduce((sum, all) => sum + (all.get(key)?.length ?? 0), 0);
+  }
+
+  closeDocument(document: Document): void {
+    this.documents.splice(this.documents.indexOf(document), 1);
+    this.event('onDidCloseTextDocument').fire(document);
+  }
+
   /** Asks for code actions, as VS Code does for the file in front, or for one kind, as it does before a save. */
   askForActions(document: Document, only?: string): void {
     for (const { kind, filters, provider } of this.providers) {
@@ -196,6 +215,18 @@ export class Window {
     return this.closing;
   }
 
+  /** What the client writes findings to. VS Code shows those of all clients. */
+  private collection(): unknown {
+    const all = new Map<string, unknown[]>();
+    this.findings.add(all);
+    return {
+      set: (uri: URI, findings: unknown[]) => all.set(uri.toString(), findings),
+      delete: (uri: URI) => all.delete(uri.toString()),
+      clear: () => all.clear(),
+      dispose: () => all.clear(),
+    };
+  }
+
   private event(name: string): EventEmitter {
     const event = this.events.get(name) ?? new EventEmitter();
     this.events.set(name, event);
@@ -213,18 +244,22 @@ export class Window {
   /** Evaluates the bundle with the modules that it gets from this window. */
   private load(home: string): Extension {
     const watched =
-      <Args extends [string, string[], { cwd: string }, ...unknown[]], Child>(start: (...args: Args) => Child) =>
+      <Args extends [string, string[], { cwd: string }, ...unknown[]], Child extends { pid?: number }>(
+        start: (...args: Args) => Child,
+      ) =>
       (...args: Args): Child => {
         const child = start(...args);
-        this.onStart(args[2].cwd);
+        if (child.pid !== undefined) {
+          this.onStart(args[2].cwd);
+        }
         return child;
       };
     const modules: Record<string, unknown> = {
       vscode: this.api(),
       'node:child_process': {
         ...childProcess,
-        spawn: watched(childProcess.spawn as (...args: [string, string[], { cwd: string }]) => unknown),
-        execFile: watched(childProcess.execFile as (...args: [string, string[], { cwd: string }]) => unknown),
+        spawn: watched(childProcess.spawn as (...args: [string, string[], { cwd: string }]) => ChildProcess),
+        execFile: watched(childProcess.execFile as (...args: [string, string[], { cwd: string }]) => ChildProcess),
       },
       'node:os': { ...os, homedir: () => home },
       'node:timers/promises': {
@@ -305,7 +340,7 @@ export class Window {
       languages: lenient(
         {
           match: (filters: Filter[], document: Document) => (matches(filters, document) ? 10 : 0),
-          createDiagnosticCollection: () => ({ set: () => {}, delete: () => {}, clear: () => {}, dispose: () => {} }),
+          createDiagnosticCollection: () => this.collection(),
         },
         (name) => (name.startsWith('register') ? register(name) : event(name)),
       ),
@@ -326,6 +361,7 @@ export class Window {
         throw new Error('Channel has been closed');
       }
       this.log.push(text instanceof Error ? String(text.stack) : String(text));
+      this.logTimes.push(Math.round(performance.now()));
     };
     const levels = ['trace', 'debug', 'info', 'warn', 'error', 'append', 'appendLine'];
     return {
