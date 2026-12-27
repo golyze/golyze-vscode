@@ -1,55 +1,47 @@
 # golyze for VS Code
 
-Shows the findings of [golyze](https://github.com/golyze/golyze), a Go linter, in the editor and in the Problems panel, and applies their fixes. It works next to the Go extension.
+[![Marketplace version](https://flat.badgen.net/vs-marketplace/v/golyze.golyze?label=Marketplace&labelColor=3b434d&color=646c76)](https://marketplace.visualstudio.com/items?itemName=golyze.golyze)
+[![CI status of main](https://img.shields.io/github/actions/workflow/status/golyze/golyze-vscode/ci.yaml?branch=main&label=CI&style=flat-square&labelColor=3b434d)](https://github.com/golyze/golyze-vscode/actions/workflows/ci.yaml?query=branch%3Amain)
+[![License: MIT](https://img.shields.io/github/license/golyze/golyze-vscode?style=flat-square&labelColor=3b434d&color=646c76)](LICENSE)
 
-The extension runs the golyze that you have installed. It includes none and downloads none, so the editor can use the version that your project pins. The extension has its own versions, which do not follow those of golyze.
+Lint Go with [golyze](https://github.com/golyze/golyze) in the editor, and fix what it finds. The extension works next to the Go extension and runs the golyze that you have installed.
 
-## Requirements
+![A Go file in VS Code with two findings of golyze underlined, the Quick Fix menu of one open, and both listed in the Problems panel](docs/images/findings.png)
 
-- VS Code 1.91 or later, on macOS or Linux. In WSL, over SSH and in containers, the extension runs on the remote side. Native Windows is not supported, because golyze has no release for it.
-- [golyze](https://github.com/golyze/golyze#installation) v0.0.4 or later.
-- A [`golyze.yaml`](https://github.com/golyze/golyze#getting-started) in the project. Without one, golyze checks nothing.
+- **Findings where you work:** in the editor and the Problems panel, each time you open or save a Go file.
+- **Only what is new:** violations that your project has recorded in its baseline stay hidden.
+- **Fixes:** one at a time from the Quick Fix menu, or all safe ones of a file on save.
+- **Your project's setup:** its version of golyze, its `golyze.yaml` and its own Go rules.
 
-## Install and update
+## Quick start
 
-Install [golyze](https://marketplace.visualstudio.com/items?itemName=golyze.golyze) from the Marketplace, in the Extensions view or with this command. VS Code then updates it by itself.
+1. Install golyze, for example with [Homebrew](https://brew.sh). There are [other ways](https://github.com/golyze/golyze#installation) too.
 
-```sh
-code --install-extension golyze.golyze
-```
+   ```sh
+   brew install golyze/tap/golyze
+   ```
 
-For WSL, SSH or a container, run the command in the terminal of the VS Code window that is connected to it.
+2. Install [this extension](https://marketplace.visualstudio.com/items?itemName=golyze.golyze) from the Extensions view, or with a command:
 
-### From a file
+   ```sh
+   code --install-extension golyze.golyze
+   ```
 
-Each [release](https://github.com/golyze/golyze-vscode/releases) has the same file as the Marketplace, `golyze.vsix`, for all platforms:
+3. If your module has no `golyze.yaml` yet, run this in it:
 
-```sh
-curl -fLO https://github.com/golyze/golyze-vscode/releases/latest/download/golyze.vsix
-code --install-extension golyze.vsix
-```
+   ```sh
+   golyze init
+   ```
 
-To check that this repository built the file, run this between the two commands, with the [GitHub CLI](https://cli.github.com). Unlike the download, this needs a login: run `gh auth login` first, or set `GH_TOKEN`.
+4. Open the root of the module in VS Code, trust it, and open a Go file.
 
-```sh
-gh attestation verify golyze.vsix --repo golyze/golyze-vscode \
-  --signer-workflow golyze/golyze-vscode/.github/workflows/publish.yaml \
-  --source-ref refs/heads/main
-```
-
-VS Code 1.92 or later does not update an extension that was installed from a file. VS Code 1.91 updates it from the Marketplace. To keep the version of the file there, set `"extensions.autoUpdate": false` in your user settings before you install it, which turns off the automatic updates of all your extensions.
-
-To update from a file, download and install it again, then reload the open windows with the command "Developer: Reload Window".
-
-If your shell has no `code` command, run "Extensions: Install from VSIX..." from the Command Palette and choose the downloaded file.
-
-## Trust
-
-Checking a module can run code of its repository, such as its [Go rules](https://github.com/golyze/golyze/blob/main/docs/custom-rules.md). So the extension starts nothing in [Restricted Mode](https://code.visualstudio.com/docs/editor/workspace-trust). In a trusted window it starts golyze once a Go file is open, and golyze checks only modules whose root is in a folder that you have opened. When you open a folder below the `go.mod`, or a file of a module that is only linked into the folder, the extension offers to open the root of the module, or names the folder to open the files from when that root is open already.
+`golyze init` records the violations that are there already, so the editor shows none of them at first. `golyze baseline` lists them.
 
 ## Fixes
 
-A finding with a fix offers it in the Quick Fix menu. To apply the safe fixes of a file each time you save it, add this to your `settings.json`:
+A finding with a fix has it in the Quick Fix menu. "(suggestion)" at the end means that the fix may change what the code does, so look at the result.
+
+To apply the safe fixes of a file each time you save it, add this to your `settings.json`:
 
 ```json
 {
@@ -61,37 +53,57 @@ A finding with a fix offers it in the Quick Fix menu. To apply the safe fixes of
 }
 ```
 
-gopls, which the Go extension runs, shows some of the same findings. [Findings that gopls shows too](https://github.com/golyze/golyze/blob/main/docs/editors.md#findings-that-gopls-shows-too) names them and what turns them off in gopls.
-
 ## Settings
 
 | Setting       | Default | Meaning                                               |
 | ------------- | ------- | ----------------------------------------------------- |
 | `golyze.path` | empty   | The golyze to run. When empty, the one on the `PATH`. |
 
-`golyze.path` is an absolute path, or becomes one after the extension has replaced these:
+The path is absolute, or starts with one of these:
 
-- `~/` at the start and `${userHome}`: your home directory
+- `~/` or `${userHome}`: your home directory
 - `${workspaceFolder}`: the workspace folder that golyze is started for
 
-Any other value is refused, such as `./bin/golyze` or `${env:HOME}/bin/golyze`. The extension then says why, and does not use the golyze on the `PATH` instead.
-
-A workspace or a folder can have a value of its own, so a team can share one, such as `${workspaceFolder}/bin/golyze`, in `.vscode/settings.json`. The value in your user settings is not synchronized to other machines, and does not apply in remote windows.
-
-golyze starts in the workspace folder, so a shim of a version manager such as mise picks the version of that folder.
+A team can share a value in `.vscode/settings.json`, such as `${workspaceFolder}/bin/golyze`. One in your user settings does not apply in remote windows, and is not synchronized to other machines. For a version that mise pins, see [A golyze that the project pins](https://github.com/golyze/golyze/blob/main/docs/editors.md#a-golyze-that-the-project-pins).
 
 ## Commands
 
-| Command                         | Meaning                                                                                                                                                                                                                                               |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| golyze: Restart Language Server | Starts golyze again, or for the first time when no Go file was open yet. Run it after you have installed or updated golyze. It also asks again about added folders where golyze has not started. A change of `golyze.path` restarts golyze by itself. |
+| Command                         | Meaning                                                    |
+| ------------------------------- | ---------------------------------------------------------- |
+| golyze: Restart Language Server | Starts golyze again. Run it after you have updated golyze. |
+
+## Trust
+
+Trust only a repository whose code you would run. Checking it can run its [Go rules](https://github.com/golyze/golyze/blob/main/docs/custom-rules.md), and its settings can name the program that runs as golyze. In [Restricted Mode](https://code.visualstudio.com/docs/editor/workspace-trust), the extension starts nothing.
+
+## Troubleshooting
+
+**No findings?** Open the output channel "golyze", which says what was started and checked, and look for these:
+
+- No `golyze.yaml` applies to the module. Without one, golyze checks nothing.
+- The violations are in the baseline. `golyze baseline` lists them.
+- The window is in Restricted Mode.
+- The root of the module, where its `go.mod` is, is not in a folder that you have opened. A link to it is not enough. The extension then says which folder to open.
+
+**Findings twice?** gopls shows some of the same ones. [Turn them off in gopls](https://github.com/golyze/golyze/blob/main/docs/editors.md#findings-that-gopls-shows-too).
+
+**Something else?** Report it in [golyze/golyze](https://github.com/golyze/golyze/issues), with the log of the output channel.
+
+## Requirements
+
+- VS Code 1.91 or later, on macOS or Linux. In WSL, over SSH and in containers, install both golyze and the extension on the remote side, with the commands above in the terminal of the VS Code window that is connected to it. Native Windows is not supported.
+- golyze v0.0.4 or later.
 
 ## Several folders
 
-Each workspace folder has a golyze of its own, with its own `golyze.path`. When folders are nested, a module belongs to the innermost one that contains its root. When you add a folder to a window that has several, the extension asks before it starts golyze there, unless the folder lies in one that golyze already serves. It also asks when the folder is a symbolic link that leads out of that one. A folder that does not exist has no golyze. Run `golyze: Restart Language Server` once you have created it. When you add the second folder, or change which one is first, VS Code restarts its extensions, and only its own question about trust applies.
+Each workspace folder has a golyze of its own. Open the modules of one `go.work` as one folder. [Several folders](docs/several-folders.md) says why, and what happens when you add a folder.
 
-When modules of one `go.work` are open as separate folders, a finding that depends on a change in another module is updated only after you save that change. Open the directory of the `go.work` as one folder to avoid this.
+## From a file
 
-## When something is wrong
+Each [release](https://github.com/golyze/golyze-vscode/releases) has the extension as `golyze.vsix`. [Install from a file](docs/install-from-file.md) says how to install, verify and update it.
 
-The output channel "golyze" says which golyze was started, and has its log. Report problems in [golyze/golyze](https://github.com/golyze/golyze/issues).
+## License
+
+Copyright (c) 2026 wadackel
+
+The extension is licensed under the [MIT license](LICENSE). The packages that it contains stay under their own licenses, listed in its file `dist/licenses.txt`.

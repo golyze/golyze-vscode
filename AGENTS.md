@@ -48,7 +48,7 @@ golyze can run code of a repository, so it starts only in folders that the user 
 
 ## Releases
 
-The extension has its own versions, which do not follow those of golyze. People install the `golyze.vsix` of the latest release, as the README says, so the name of the file stays.
+The extension has its own versions, which do not follow those of golyze. People install the `golyze.vsix` of the latest release, as `docs/install-from-file.md` says, so the name of the file stays.
 
 Merging the release pull request, `chore(release): v<version>` from `release/next`, publishes the version. Nothing asks again after it.
 
