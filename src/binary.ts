@@ -136,6 +136,9 @@ async function whyNot(binary: string, cwd: string, { signal, mayStart }: Permit)
   return new Promise((resolve, reject) => {
     const child = execFile(binary, ['lsp', '--help'], { cwd, signal }, (error, _stdout, stderr) => {
       if (signal.aborted) {
+        // The signal sends SIGTERM, whatever killSignal says. A program that ignores
+        // it would stay, also when the window has closed.
+        child.kill('SIGKILL');
         reject(signal.reason as Error);
       } else if (!error || (error.code === 2 && /^usage: golyze lsp$/m.test(stderr))) {
         // v0.0.4 exits with 2 after the usage, so the exit code alone would refuse it.

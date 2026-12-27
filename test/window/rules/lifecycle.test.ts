@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { holds, isRunning, Sandbox } from '../sandbox';
@@ -79,6 +79,23 @@ suite('the server of a folder', () => {
     assert.ok(!isRunning(pid));
     assert.deepEqual(window.errors, []);
   });
+
+  for (const [event, happen] of Object.entries({
+    'when the window closes': (window: Window) => window.close(),
+    'for a new golyze.path': (window: Window) => window.setPath(box.program({})),
+  })) {
+    test(`leaves no check that hangs and ignores SIGTERM ${event}`, async () => {
+      const folder = box.module('a');
+      const hung = box.at('hung');
+      const check = `trap '' TERM\ntouch '${hung}'\nwhile :; do sleep 0.2; done`;
+      const window = box.open([folder], box.program({ check }));
+      window.open(path.join(folder, 'a.go'));
+      assert.ok(await holds(() => existsSync(hung)));
+      const [{ pid }] = box.starts();
+      await happen(window);
+      assert.ok(await holds(() => !isRunning(pid), 1000));
+    });
+  }
 
   test('leaves no process when it writes something else after a crash', async () => {
     const folder = box.module('a');
