@@ -42,6 +42,23 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run build
 
+  test-window:
+    name: test (without VS Code)
+    if: ${{ !inputs.golyze-main-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: .go-version
+          cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:window
+
   test:
     name: test (VS Code ${{ matrix.vscode }})
     strategy:

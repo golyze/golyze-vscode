@@ -22,10 +22,11 @@ In CI, `.github/actions/setup` installs Node.js and pnpm. Before CI builds the `
 - `pnpm run lint`: Oxlint, which takes the types from tsrs.
 - `pnpm run typecheck`: tsrs, the port of the TypeScript compiler to Rust, for the extension and the tests.
 - `pnpm run build`: bundles the extension into `dist`.
+- `pnpm run test:window`: builds, then runs the whole extension without VS Code, in a few seconds. `pnpm run test:window link` runs only the tests whose name has `link`.
 - `pnpm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
 - `pnpm run package`, then `pnpm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
 
-The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `pnpm test server` runs only the window `server` of `test/runTests.ts`. CI runs them on Linux, with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
+The last two download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. All tests run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `pnpm test server` runs only the window `server` of `test/runTests.ts`. CI runs the tests in VS Code on Linux, with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
 
 ## Dependencies
 
@@ -39,6 +40,7 @@ Renovate opens a pull request for a version that is three days old, as `renovate
 
 ## Tests
 
+- `test/window` runs the bundled extension without VS Code: `vscode.ts` and `window.ts` stand in for the API, while the language client, the processes and golyze are the real ones, and waits are ten times shorter. `test/window/rules` has a test for each bug that was fixed. Fix a bug by adding one there first, and see it fail without the fix: `GOLYZE_BUNDLE` names another `extension.js` to run. What the API does is only as true as these two files, so what depends on VS Code itself, such as what it shows, belongs in `test/suite`.
 - `test/harness` downloads VS Code and starts it with a new profile and a copy of a directory of `test/fixtures`. A new kind of run calls `runSuite` from there.
 - `test/suite` holds the tests, which run inside VS Code with Mocha. `runSuite` takes the directories of `test/suite` to run.
 - A window with several folders opens a `.code-workspace` file of `test/fixtures/folders`. A test adds and removes folders only after the first one: another first folder restarts the extensions, and the tests with them.
