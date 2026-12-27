@@ -1,0 +1,28 @@
+name: setup
+description: Install the Node.js and pnpm that package.json names. Caller must run actions/checkout first.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7.2.0
+      with:
+        node-version-file: package.json
+        package-manager-cache: false
+    # Node.js 25 and later come without Corepack. As Corepack does, this checks
+    # the package of pnpm against the hash in package.json and runs none of its
+    # install scripts. On its first start, that package downloads the binary of
+    # pnpm and checks the signature of npm.
+    - name: Install pnpm
+      shell: bash
+      run: |
+        spec=$(node -p 'require("./package.json").packageManager')
+        dir="$RUNNER_TEMP/pnpm"
+        mkdir "$dir"
+        cd "$dir"
+        npm pack --silent "${spec%%+*}"
+        echo "${spec##*+sha512.}  $(echo pnpm-*.tgz)" | shasum -a 512 --check
+        tar -xzf pnpm-*.tgz
+        # The directory of Node.js is on the PATH already.
+        pnpm="$(dirname "$(command -v node)")/pnpm"
+        printf '#!/bin/sh\nexec node "%s/package/bin/pnpm.mjs" "$@"\n' "$dir" > "$pnpm"
+        chmod +x "$pnpm"
+        pnpm --version

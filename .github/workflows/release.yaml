@@ -44,6 +44,12 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
           persist-credentials: true
+      # The action sets the version with npm, which refuses to run with another
+      # Node.js than package.json names.
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
       - name: Commit as the App
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
