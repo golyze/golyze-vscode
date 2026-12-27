@@ -41,6 +41,8 @@ Lint Go with [golyze](https://github.com/golyze/golyze) in the editor, and fix w
 
 A finding with a fix has it in the Quick Fix menu. "(suggestion)" at the end means that the fix may change what the code does, so look at the result.
 
+To keep a finding instead, choose `Add //golyze:ignore <rule>` in the same menu, and type the reason where the cursor then is. This needs golyze v0.0.9 or later.
+
 To apply the safe fixes of a file each time you save it, add this to your `settings.json`:
 
 ```json
