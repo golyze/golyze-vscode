@@ -87,7 +87,7 @@ jobs:
           node-version-file: mise.toml
           package-manager-cache: false
       # As in publish.yaml: no code of packages runs here except vsce's.
-      - run: npm ci --omit=dev --ignore-scripts --no-bin-links --allow-git=none
+      - run: corepack pnpm install --frozen-lockfile --prod --ignore-scripts
       - name: Download and check the file of the release
         env:
           GH_TOKEN: ${{ github.token }}
