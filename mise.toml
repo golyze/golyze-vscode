@@ -1,3 +1,8 @@
+[settings]
+# package.json names the version of pnpm, because Corepack reads it there in the
+# jobs that do without mise.
+idiomatic_version_file_enable_tools = ["pnpm"]
+
 [tools]
 node = "24.24.0"
 # golyze needs the go command, and the tests run golyze.

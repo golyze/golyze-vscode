@@ -8,16 +8,16 @@ The VS Code extension of [golyze](https://github.com/golyze/golyze), a Go linter
 
 ## Commands
 
-`mise.toml` names the Node.js and Go releases that CI uses. Before CI builds the `main` of golyze, it switches to the Go release that golyze's `go.mod` names, so the tests with `main` and `npm run test:vsix` run with that one. Install the packages with `npm ci`.
+`mise.toml` names the Node.js and Go releases that CI uses, and `package.json` the version of pnpm. `mise install` installs all three. Before CI builds the `main` of golyze, it switches to the Go release that golyze's `go.mod` names, so the tests with `main` and `pnpm run test:vsix` run with that one. Install the packages with `pnpm install`. The jobs that build and publish the extension do without mise, and run pnpm with Corepack, which comes with Node.js 24 but not with later releases.
 
-- `npm run format`: Oxfmt, writes the files. CI runs `npm run format:check`.
-- `npm run lint`: Oxlint, which takes the types from tsrs.
-- `npm run typecheck`: tsrs, the port of the TypeScript compiler to Rust, for the extension and the tests.
-- `npm run build`: bundles the extension into `dist`.
-- `npm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
-- `npm run package`, then `npm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
+- `pnpm run format`: Oxfmt, writes the files. CI runs `pnpm run format:check`.
+- `pnpm run lint`: Oxlint, which takes the types from tsrs.
+- `pnpm run typecheck`: tsrs, the port of the TypeScript compiler to Rust, for the extension and the tests.
+- `pnpm run build`: bundles the extension into `dist`.
+- `pnpm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
+- `pnpm run package`, then `pnpm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
 
-The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `npm test -- server` runs only the window `server` of `test/runTests.ts`. CI runs them on Linux, with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
+The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `pnpm test server` runs only the window `server` of `test/runTests.ts`. CI runs them on Linux, with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
 
 ## Dependencies
 
@@ -27,7 +27,7 @@ The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VER
 - `optionalDependencies`: the tools that build, package and publish it.
 - `devDependencies`: everything else, for the tests, the linter and the type check.
 
-Renovate opens a pull request for a version that is three days old, as `renovate.json5` says. `.npmrc` makes npm wait as long before it adds an indirect package. Renovate does not update `actions.lock`: when its pull request changes a `uses:` line, run `gh actions-lock` on its branch and commit the lockfile.
+Renovate opens a pull request for a version that is three days old, as `renovate.json5` says. `pnpm-workspace.yaml` makes pnpm refuse a younger one, also when it is an indirect package. It also lists the packages whose install scripts do not run, and an install fails when another package has one. Renovate does not update `actions.lock`: when its pull request changes a `uses:` line, run `gh actions-lock` on its branch and commit the lockfile.
 
 ## Tests
 
@@ -48,7 +48,7 @@ golyze can run code of a repository, so it starts only in folders that the user 
 
 ## Releases
 
-The extension has its own versions, which do not follow those of golyze. People install the `golyze.vsix` of the latest release, as the README says, so the name of the file stays.
+The extension has its own versions, which do not follow those of golyze. People install the `golyze.vsix` of the latest release, as `docs/install-from-file.md` says, so the name of the file stays.
 
 Merging the release pull request, `chore(release): v<version>` from `release/next`, publishes the version. Nothing asks again after it.
 

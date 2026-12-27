@@ -35,14 +35,14 @@ jobs:
       # As publish.yaml does, which would fail only at a release otherwise.
       - name: Package without the packages of the tests
         run: |
-          npm ci --omit=dev --ignore-scripts --no-bin-links --allow-git=none
-          npm run package
+          corepack pnpm install --frozen-lockfile --prod --ignore-scripts
+          corepack pnpm run package
           sha256sum golyze.vsix
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run build
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+      - run: pnpm run build
 
   test:
     name: test (VS Code ${{ matrix.vscode }})
@@ -68,10 +68,10 @@ jobs:
       - uses: jdx/mise-action@v5.6.2
         with:
           cache: false
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
       - name: Test with the latest release of golyze
         if: ${{ !inputs.golyze-main-only }}
-        run: npm test
+        run: pnpm test
       # go install cannot build it, since its go.mod has a replace directive.
       - name: Clone golyze main
         run: |
@@ -90,9 +90,9 @@ jobs:
       - name: Test with golyze main
         env:
           GOLYZE_BINARY: ${{ runner.temp }}/golyze-main
-        run: npm test
-      - run: npm run package
-      - run: npm run test:vsix
+        run: pnpm test
+      - run: pnpm run package
+      - run: pnpm run test:vsix
         env:
           # Without a value, the tests download the latest release.
           GOLYZE_BINARY: ${{ inputs.golyze-main-only && format('{0}/golyze-main', runner.temp) || '' }}

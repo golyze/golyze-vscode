@@ -63,7 +63,8 @@ jobs:
             esbuild.mjs
             tsconfig.json
             package.json
-            package-lock.json
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
             README.md
             LICENSE
             icon.png
