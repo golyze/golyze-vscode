@@ -15,10 +15,15 @@ export interface Binaries {
   oldest: string;
 }
 
+/** Returns what GOLYZE_BINARY names, else the latest release, which it puts into dir. */
+export async function latestGolyze(dir: string): Promise<string> {
+  return process.env.GOLYZE_BINARY || (await download('latest/download', dir));
+}
+
 /** Puts the binaries that the tests run into dir. */
 export async function golyzeBinaries(dir: string): Promise<Binaries> {
   return {
-    current: process.env.GOLYZE_BINARY || (await download('latest/download', path.join(dir, 'current'))),
+    current: await latestGolyze(path.join(dir, 'current')),
     withoutServer: await download(`download/${withoutServer}`, path.join(dir, withoutServer)),
     oldest: await download(`download/${oldest}`, path.join(dir, oldest)),
   };
