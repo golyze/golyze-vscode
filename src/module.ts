@@ -67,13 +67,41 @@ export function liesIn(dir: string, folders: readonly string[]): boolean {
   return innermost(dir, folders) !== undefined && target !== undefined && innermost(target, targets) !== undefined;
 }
 
-/** Returns where links lead, or undefined when nothing is there. */
-function realPath(dir: string): string | undefined {
+/**
+ * Returns where links lead, undefined when nothing is there, or null when that cannot
+ * be found out, although a program may start there. The system answers it: the
+ * realpathSync of the Node.js in VS Code goes wrong when a link has ".." after another.
+ */
+export function targetOf(dir: string): string | undefined | null {
   try {
     return realpathSync.native(dir);
-  } catch {
-    return undefined;
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    return code === 'ENOENT' || code === 'ENOTDIR' ? undefined : null;
   }
+}
+
+/** Returns where links lead, or where a directory would be that is created there. */
+export function placeOf(dir: string): string {
+  const parent = path.dirname(dir);
+  return targetOf(dir) ?? (parent === dir ? dir : path.join(placeOf(parent), path.basename(dir)));
+}
+
+/**
+ * Returns the target of a directory as golyze has to get it to trust it. golyze compares
+ * paths with the names in the case in which they are written, not in that of the disk.
+ */
+export function writtenTarget(dir: string, target: string): string {
+  try {
+    const written = realpathSync(dir);
+    return targetOf(written) === target ? written : target;
+  } catch {
+    return target;
+  }
+}
+
+function realPath(dir: string): string | undefined {
+  return targetOf(dir) ?? undefined;
 }
 
 function moduleRoot(dir: string): string | undefined {
@@ -92,5 +120,9 @@ function isIn(dir: string, at: string): boolean {
 }
 
 function isFile(file: string): boolean {
-  return statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
 }

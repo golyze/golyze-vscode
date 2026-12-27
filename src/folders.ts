@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import * as vscode from 'vscode';
 import { labelOf, shortPathOf } from './label';
 import { asText, quoted, showError, showInformation } from './message';
-import { liesIn, ownerOf, realOwnerOf } from './module';
+import { liesIn, ownerOf, realOwnerOf, targetOf } from './module';
 import { FolderServer } from './server';
 
 const installation = 'https://github.com/golyze/golyze#installation';
@@ -96,6 +96,8 @@ export class FolderServers implements vscode.Disposable {
   }
 
   async stop(): Promise<void> {
+    // A server that finds its folder moved would have it added again.
+    this.running = false;
     await Promise.all([...this.servers.values()].map((server) => server.stop()));
   }
 
@@ -111,13 +113,26 @@ export class FolderServers implements vscode.Disposable {
     }
     this.pending = new Map([...this.pending].filter(([key]) => open.has(key)));
     const added = folders.filter((folder) => !this.servers.has(keyOf(folder)) && !this.pending.has(keyOf(folder)));
-    // VS Code trusts a folder with the one that it lies in.
-    const known = this.paths();
+    // VS Code trusts a folder with the one that it lies in. One that has moved is
+    // not that one any more, and says so itself only when it starts again.
+    const known = [...this.servers.values()]
+      .filter((server) => server.isInPlace())
+      .map((server) => server.folder.uri.fsPath);
     const nested = added.filter(({ uri }) => liesIn(uri.fsPath, known));
     const others = added.filter((folder) => !nested.includes(folder));
     others.forEach((folder) => this.pending.set(keyOf(folder), folder));
     this.serve(nested);
     void this.ask(others);
+  }
+
+  /** Treats a folder that leads to another directory by now as one that was just added. */
+  private addAgain(server: FolderServer): void {
+    const key = keyOf(server.folder);
+    if (this.servers.get(key) === server) {
+      this.servers.delete(key);
+      void server.stop();
+      this.update();
+    }
   }
 
   /**
@@ -165,9 +180,14 @@ export class FolderServers implements vscode.Disposable {
 
   private async askAbout(folders: vscode.WorkspaceFolder[]): Promise<void> {
     const start = 'Start';
+    const targets = new Map(folders.map((folder) => [folder, targetOf(folder.uri.fsPath)]));
     const answer = await showInformation(questionAbout(folders), start);
     if (answer === start) {
-      this.serve(this.stillPending(folders));
+      // The question can have been there for hours, and a link leads elsewhere by now.
+      const pending = this.stillPending(folders);
+      const same = pending.filter((folder) => targetOf(folder.uri.fsPath) === targets.get(folder));
+      this.serve(same);
+      void this.ask(pending.filter((folder) => !same.includes(folder)));
     }
   }
 
@@ -184,6 +204,7 @@ export class FolderServers implements vscode.Disposable {
           this.log,
           (dir) => this.owns(folder, dir),
           (root) => realOwnerOf(root, this.paths()),
+          (server) => this.addAgain(server),
         ),
     );
     for (const server of added) {

@@ -20,7 +20,7 @@ import {
 import { closeAfterExit, findBinary, Unusable } from './binary';
 import { labelOf } from './label';
 import { escaped, onOneLine, quotedIfNeeded, showError, showInformation, showWarning } from './message';
-import { type OutsideModule, outsideModule } from './module';
+import { type OutsideModule, outsideModule, placeOf, targetOf, writtenTarget } from './module';
 
 /** How long a server may take to end by itself. */
 const patience = 5000;
@@ -56,6 +56,8 @@ export class FolderServer {
   private last = Promise.resolve();
   private starting = new AbortController();
   private readonly toldModules = new Set<string>();
+  /** Where the folder led when golyze was allowed to start in it. */
+  private readonly target: string;
 
   constructor(
     readonly folder: vscode.WorkspaceFolder,
@@ -64,7 +66,11 @@ export class FolderServer {
     private readonly owns: (dir: string) => boolean,
     /** Returns the open folder whose server checks a module, if one does. */
     private readonly checkedFrom: (root: string) => string | undefined,
-  ) {}
+    /** Called instead of a start when the folder leads to another directory than before. */
+    private readonly moved: (server: FolderServer) => void,
+  ) {
+    this.target = placeOf(folder.uri.fsPath);
+  }
 
   /**
    * Starts the server, after the one that runs has ended. Returns why there is no
@@ -116,6 +122,42 @@ export class FolderServer {
     return this.last;
   }
 
+  /**
+   * Tells whether the folder is known to lead to the directory in which the user has
+   * allowed golyze. Whoever can write to a repository can change where a link leads.
+   */
+  isInPlace(): boolean {
+    return targetOf(this.folder.uri.fsPath) === this.target;
+  }
+
+  /**
+   * Has to be asked before a server that runs gets something, since it can run code then.
+   * A target that cannot be found out is another one here: a link can be written so that
+   * only this lookup fails, and golyze still follows it.
+   */
+  hasStayed(): boolean {
+    const target = targetOf(this.folder.uri.fsPath);
+    if (target === undefined || target === this.target) {
+      return true;
+    }
+    this.log.warn(`No server in ${this.folder.uri.fsPath}: it is not known to lead to ${this.target} any more.`);
+    this.moved(this);
+    return false;
+  }
+
+  /**
+   * Has to be asked right before each start of a program in the folder. The caller tells
+   * when the target cannot be found out: another question would only lead back here.
+   */
+  mayStart(): boolean {
+    return targetOf(this.folder.uri.fsPath) !== null && this.hasStayed();
+  }
+
+  /** The directory that golyze may trust. */
+  trusted(): string[] {
+    return this.hasStayed() ? [writtenTarget(this.folder.uri.fsPath, this.target)] : [];
+  }
+
   private async find(signal: AbortSignal, unusable: (reason: string) => void): Promise<string | undefined> {
     const cwd = this.folder.uri.fsPath;
     // A shared workspace file can name a repository that is not cloned. Node.js
@@ -125,7 +167,7 @@ export class FolderServer {
       return undefined;
     }
     try {
-      return await findBinary(this.folder, signal);
+      return await findBinary(this.folder, { signal, mayStart: () => this.mayStart() });
     } catch (error) {
       if (signal.aborted) {
         return undefined;
@@ -140,7 +182,9 @@ export class FolderServer {
   }
 
   private async start(binary: string, signal: AbortSignal): Promise<void> {
-    const client = new Client(binary, this.folder, this.log, this.owns, (documents) => this.tellUnchecked(documents));
+    const client = new Client(binary, this.folder, this.log, this.owns, this, (documents) =>
+      this.tellUnchecked(documents),
+    );
     this.client = client;
     signal.addEventListener('abort', () => void client.end());
     if (!signal.aborted) {
@@ -222,6 +266,8 @@ class Client extends LanguageClient {
     private readonly folder: vscode.WorkspaceFolder,
     private readonly log: vscode.LogOutputChannel,
     private readonly owns: (dir: string) => boolean,
+    /** Tells what golyze may do in the folder, whose links can lead elsewhere by now. */
+    private readonly permit: Pick<FolderServer, 'hasStayed' | 'mayStart' | 'trusted'>,
     /** Looks for modules that golyze does not check among files that the server has. */
     private readonly tellUnchecked: (documents: readonly vscode.TextDocument[]) => void,
   ) {
@@ -231,7 +277,9 @@ class Client extends LanguageClient {
         { scheme: 'file', language: 'go', pattern: { baseUri: folder.uri.toString(), pattern: '**' } },
       ],
       workspaceFolder: folder,
-      initializationOptions: { trusted: [folder.uri.fsPath] },
+      // Not the folder: golyze looks up where links lead at each check, and would
+      // trust another directory once they have changed.
+      initializationOptions: () => ({ trusted: permit.trusted() }),
       outputChannel: log,
       errorHandler: {
         error: async (error, message, count) => {
@@ -278,6 +326,20 @@ class Client extends LanguageClient {
       // begin() or tellIfGivenUp() tells why there is no server.
       initializationFailedHandler: () => false,
       middleware: {
+        // golyze runs code only after one of these. It would also trust what has taken
+        // the place of the directory by now.
+        sendNotification: async (type, next, params) => {
+          if (permit.hasStayed()) {
+            await next(type, params);
+          }
+        },
+        sendRequest: async (type, params, token, next) => {
+          if (!permit.hasStayed()) {
+            // The client answers this one with nothing, and shows no error.
+            throw new ResponseError(ErrorCodes.PendingResponseRejected, 'the server was stopped');
+          }
+          return await next(type, params, token);
+        },
         // The files of a nested folder match the documentSelector too.
         didOpen: async (document, next) => {
           const dir = path.dirname(document.uri.fsPath);
@@ -289,7 +351,8 @@ class Client extends LanguageClient {
           }
         },
         didChange: async (event, next) => {
-          if (this.has(event.document)) {
+          // The client sends changes later, past sendNotification.
+          if (this.has(event.document) && permit.hasStayed()) {
             await next(event);
           }
         },
@@ -425,7 +488,7 @@ class Client extends LanguageClient {
   }
 
   private async spawn(): Promise<ChildProcess> {
-    if (this.ended) {
+    if (this.ended || !this.permit.mayStart()) {
       throw new Error('the server was stopped');
     }
     const cwd = this.folder.uri.fsPath;

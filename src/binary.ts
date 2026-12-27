@@ -26,13 +26,20 @@ export function closeAfterExit(child: ChildProcess): void {
 /** Why there is no golyze to run, as a message for the user. */
 export class Unusable extends Error {}
 
+/** Decides about the start of a program that looks whether it can be used. */
+export interface Permit {
+  signal: AbortSignal;
+  /** Asked right before the start. */
+  mayStart: () => boolean;
+}
+
 /**
  * Returns the path of the golyze for a folder: the one that golyze.path names,
  * else the one on the PATH. It has run `golyze lsp --help` there. Throws
  * Unusable when there is none, and never takes the PATH for a golyze.path that
  * cannot be used.
  */
-export async function findBinary(folder: vscode.WorkspaceFolder, signal: AbortSignal): Promise<string> {
+export async function findBinary(folder: vscode.WorkspaceFolder, permit: Permit): Promise<string> {
   const cwd = folder.uri.fsPath;
   const value = vscode.workspace.getConfiguration('golyze', folder.uri).get<unknown>('path');
   if (value === undefined || value === '') {
@@ -40,7 +47,7 @@ export async function findBinary(folder: vscode.WorkspaceFolder, signal: AbortSi
     if (binary === undefined) {
       throw new Unusable('There is no golyze on the PATH. Install it, or set golyze.path.');
     }
-    const reason = await whyNot(binary, cwd, signal);
+    const reason = await whyNot(binary, cwd, permit);
     if (reason !== undefined) {
       throw new Unusable(`The golyze on the PATH, ${binary}, cannot be used: ${reason}.`);
     }
@@ -48,7 +55,7 @@ export async function findBinary(folder: vscode.WorkspaceFolder, signal: AbortSi
   }
   const { binary, reason } =
     typeof value === 'string' ? expand(value, cwd) : { binary: JSON.stringify(value), reason: 'it is not a string' };
-  const problem = reason ?? (await whyNot(binary, cwd, signal));
+  const problem = reason ?? (await whyNot(binary, cwd, permit));
   if (problem !== undefined) {
     // Naming the folder here would give each one a text of its own, and the message
     // that joins those of several folders would be cut off.
@@ -114,10 +121,17 @@ function firstLine(text: string, dir: string): string {
 }
 
 /** Returns why a binary cannot serve the folder, or undefined when it can. */
-async function whyNot(binary: string, cwd: string, signal: AbortSignal): Promise<string | undefined> {
+async function whyNot(binary: string, cwd: string, { signal, mayStart }: Permit): Promise<string | undefined> {
   const reason = await notExecutable(binary);
   if (reason !== undefined) {
     return reason;
+  }
+  signal.throwIfAborted();
+  const permitted = mayStart();
+  // A folder that leads elsewhere by now has ended this start.
+  signal.throwIfAborted();
+  if (!permitted) {
+    throw new Unusable('It cannot be found out where the links in the path of the folder lead.');
   }
   return new Promise((resolve, reject) => {
     const child = execFile(binary, ['lsp', '--help'], { cwd, signal }, (error, _stdout, stderr) => {
