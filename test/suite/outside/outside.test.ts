@@ -54,7 +54,7 @@ suite('a link in a folder that leads out of it', () => {
     assert.deepEqual(findings(uri), []);
   });
 
-  test('to a part of a module is told once a golyze.yaml applies to an open file', async () => {
+  test('to a part of a module is told once a .golyze.yaml applies to an open file', async () => {
     const lib = path.join(files.dir, 'lib');
     const link = path.join(first, 'linkedpart');
     mkdirSync(path.join(lib, 'part'), { recursive: true });
@@ -65,7 +65,7 @@ suite('a link in a folder that leads out of it', () => {
     await sleep(3000);
     assert.deepEqual(messages, []);
 
-    copyFileSync(path.join(first, 'golyze.yaml'), path.join(lib, 'golyze.yaml'));
+    copyFileSync(path.join(first, '.golyze.yaml'), path.join(lib, '.golyze.yaml'));
     const edit = new vscode.WorkspaceEdit();
     edit.insert(document.uri, new vscode.Position(1, 0), '\n// Empty.\n');
     assert.ok(await vscode.workspace.applyEdit(edit));
@@ -81,7 +81,7 @@ suite('a link in a folder that leads out of it', () => {
     const link = path.join(first, 'shared');
     mkdirSync(path.join(root, 'shared'));
     writeFileSync(path.join(root, 'go.mod'), 'module example.com/outer\n\ngo 1.24\n');
-    copyFileSync(path.join(first, 'golyze.yaml'), path.join(root, 'golyze.yaml'));
+    copyFileSync(path.join(first, '.golyze.yaml'), path.join(root, '.golyze.yaml'));
     writeFileSync(path.join(root, 'shared', 'shared.go'), 'package shared\n');
     symlinkSync('../shared', link);
     await open(path.join(link, 'shared.go'));

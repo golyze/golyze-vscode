@@ -11,7 +11,7 @@ Lint Go with [golyze](https://github.com/golyze/golyze) in the editor, and fix w
 - **Findings where you work:** in the editor and the Problems panel, each time you open or save a Go file.
 - **Only what is new:** violations that your project has recorded in its baseline stay hidden.
 - **Fixes:** one at a time from the Quick Fix menu, or all safe ones of a file on save.
-- **Your project's setup:** its version of golyze, its `golyze.yaml` and its own Go rules.
+- **Your project's setup:** its version of golyze, its `.golyze.yaml` and its own Go rules.
 
 ## Quick start
 
@@ -27,7 +27,7 @@ Lint Go with [golyze](https://github.com/golyze/golyze) in the editor, and fix w
    code --install-extension golyze.golyze
    ```
 
-3. If your module has no `golyze.yaml` yet, run this in it:
+3. If your module has no `.golyze.yaml` yet, run this in it:
 
    ```sh
    golyze init
@@ -80,7 +80,7 @@ Trust only a repository whose code you would run. Checking it can run its [Go ru
 
 **No findings?** Open the output channel "golyze", which says what was started and checked, and look for these:
 
-- No `golyze.yaml` applies to the module. Without one, golyze checks nothing.
+- No `.golyze.yaml` applies to the module. Without one, golyze checks nothing.
 - The violations are in the baseline. `golyze baseline` lists them.
 - The window is in Restricted Mode.
 - The root of the module, where its `go.mod` is, is not in a folder that you have opened. A link to it is not enough. The extension then says which folder to open.
@@ -92,7 +92,7 @@ Trust only a repository whose code you would run. Checking it can run its [Go ru
 ## Requirements
 
 - VS Code 1.91 or later, on macOS or Linux. In WSL, over SSH and in containers, install both golyze and the extension on the remote side, with the commands above in the terminal of the VS Code window that is connected to it. Native Windows is not supported.
-- golyze v0.0.4 or later.
+- golyze v0.0.8 or later, the first that reads `.golyze.yaml`.
 
 ## Several folders
 

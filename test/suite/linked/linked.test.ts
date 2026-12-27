@@ -58,7 +58,7 @@ suite('a folder that is a link to a part of a module', () => {
     const module = path.join(files.dir, 'whole');
     mkdirSync(module);
     writeFileSync(path.join(module, 'go.mod'), 'module example.com/whole\n\ngo 1.24\n');
-    writeFileSync(path.join(module, 'golyze.yaml'), 'extends: [golyze:recommended]\n');
+    writeFileSync(path.join(module, '.golyze.yaml'), 'extends: [golyze:recommended]\n');
 
     const link = await openThroughLink(path.join(module, 'part'), 'part-link', 'Open Module Root');
 
