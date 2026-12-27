@@ -8,16 +8,16 @@ The VS Code extension of [golyze](https://github.com/golyze/golyze), a Go linter
 
 ## Commands
 
-`mise.toml` names the Node.js and Go releases that CI uses. Before CI builds the `main` of golyze, it switches to the Go release that golyze's `go.mod` names, so the tests with `main` and `corepack pnpm run test:vsix` run with that one. Corepack, which comes with Node.js 24, runs the version of pnpm that `package.json` names. Install the packages with `corepack pnpm install`.
+`mise.toml` names the Node.js and Go releases that CI uses, and `package.json` the version of pnpm. `mise install` installs all three. Before CI builds the `main` of golyze, it switches to the Go release that golyze's `go.mod` names, so the tests with `main` and `pnpm run test:vsix` run with that one. Install the packages with `pnpm install`. The jobs that build and publish the extension do without mise, and run pnpm with Corepack, which comes with Node.js 24 but not with later releases.
 
-- `corepack pnpm run format`: Oxfmt, writes the files. CI runs `corepack pnpm run format:check`.
-- `corepack pnpm run lint`: Oxlint, which takes the types from tsrs.
-- `corepack pnpm run typecheck`: tsrs, the port of the TypeScript compiler to Rust, for the extension and the tests.
-- `corepack pnpm run build`: bundles the extension into `dist`.
-- `corepack pnpm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
-- `corepack pnpm run package`, then `corepack pnpm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
+- `pnpm run format`: Oxfmt, writes the files. CI runs `pnpm run format:check`.
+- `pnpm run lint`: Oxlint, which takes the types from tsrs.
+- `pnpm run typecheck`: tsrs, the port of the TypeScript compiler to Rust, for the extension and the tests.
+- `pnpm run build`: bundles the extension into `dist`.
+- `pnpm test`: builds, then runs the tests in VS Code with the extension loaded from this directory.
+- `pnpm run package`, then `pnpm run test:vsix`: builds `golyze.vsix`, with the same bytes for the same commit, installs it into an empty profile and runs the tests against it.
 
-The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `corepack pnpm test server` runs only the window `server` of `test/runTests.ts`. CI runs them on Linux, with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
+The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VERSION=minimum` runs them in the oldest VS Code that `package.json` allows, the default is the current one. On Linux without a display, run them with `xvfb-run -a`. They run the latest release of golyze, or the binary that `GOLYZE_BINARY` names. `pnpm test server` runs only the window `server` of `test/runTests.ts`. CI runs them on Linux, with the latest release and with the `main` of golyze on each pull request, and with `main` every day (`.github/workflows/daily.yaml`).
 
 ## Dependencies
 
