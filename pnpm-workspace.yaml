@@ -1,0 +1,14 @@
+# Renovate waits only for the packages in package.json. This holds for the ones
+# they need too: 3 days, as in renovate.json5.
+minimumReleaseAge: 4320
+# The lockfile had these before the wait was introduced. pnpm checks the age of
+# all packages in it, so they fail without this until 2026-12-29.
+minimumReleaseAgeExclude:
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
+  - minimatch@11.0.27
+
+# Install scripts are code that neither the build nor the tests need. The
+# install fails when another package has one that is not listed here.
+allowBuilds:
+  '@vscode/vsce-sign': false
+  esbuild: false
