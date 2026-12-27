@@ -29,14 +29,12 @@ jobs:
       - uses: actions/checkout@v6.0.2
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@v5.6.2
-        with:
-          cache: false
+      - uses: $/.github/actions/setup
       # As publish.yaml does, which would fail only at a release otherwise.
       - name: Package without the packages of the tests
         run: |
-          corepack pnpm install --frozen-lockfile --prod --ignore-scripts
-          corepack pnpm run package
+          pnpm install --frozen-lockfile --prod --ignore-scripts
+          pnpm run package
           sha256sum golyze.vsix
       - run: pnpm install --frozen-lockfile
       - run: pnpm run format:check
@@ -65,8 +63,10 @@ jobs:
       - uses: actions/checkout@v6.0.2
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@v5.6.2
+      - uses: $/.github/actions/setup
+      - uses: actions/setup-go@v7.1.0
         with:
+          go-version-file: .go-version
           cache: false
       - run: pnpm install --frozen-lockfile
       - name: Test with the latest release of golyze
@@ -78,15 +78,15 @@ jobs:
           git clone --depth 1 https://github.com/golyze/golyze "$RUNNER_TEMP/golyze"
           git -C "$RUNNER_TEMP/golyze" log -1 --oneline
       - uses: actions/setup-go@v7.1.0
+        env:
+          # The first setup-go sets this to local, which makes the second one
+          # skip the toolchain line of go.mod.
+          GOTOOLCHAIN: ''
         with:
           go-version-file: ${{ runner.temp }}/golyze/go.mod
           cache: false
-      # mise sets GOROOT to its Go, which the go of setup-go must not use.
       - name: Compile golyze main
-        run: |
-          unset GOROOT
-          echo "GOROOT=" >> "$GITHUB_ENV"
-          go build -C "$RUNNER_TEMP/golyze" -o "$RUNNER_TEMP/golyze-main" ./cmd/golyze
+        run: go build -C "$RUNNER_TEMP/golyze" -o "$RUNNER_TEMP/golyze-main" ./cmd/golyze
       - name: Test with golyze main
         env:
           GOLYZE_BINARY: ${{ runner.temp }}/golyze-main

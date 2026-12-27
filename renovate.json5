@@ -12,7 +12,18 @@
   // actions.lock holds the commits, so uses: lines stay on version tags.
   ignorePresets: ['helpers:pinGitHubActionDigests'],
 
-  enabledManagers: ['github-actions', 'mise', 'npm'],
+  enabledManagers: ['github-actions', 'npm', 'custom.regex'],
+
+  customManagers: [
+    // No manager of Renovate reads .go-version.
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^\\.go-version$/'],
+      matchStrings: ['^(?<currentValue>\\S+)'],
+      depNameTemplate: 'go',
+      datasourceTemplate: 'golang-version',
+    },
+  ],
 
   // Wait after a release to reduce supply-chain risk.
   minimumReleaseAge: '3 days',

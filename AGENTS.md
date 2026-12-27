@@ -8,7 +8,15 @@ The VS Code extension of [golyze](https://github.com/golyze/golyze), a Go linter
 
 ## Commands
 
-`mise.toml` names the Node.js and Go releases that CI uses, and `package.json` the version of pnpm. `mise install` installs all three. Before CI builds the `main` of golyze, it switches to the Go release that golyze's `go.mod` names, so the tests with `main` and `pnpm run test:vsix` run with that one. Install the packages with `pnpm install`. The jobs that build and publish the extension do without mise, and run pnpm with Corepack, which comes with Node.js 24 but not with later releases.
+Run commands inside the Nix dev shell, such as `nix develop --command pnpm install`, which installs the packages. The shell and CI, which has no Nix, read each version from the same place:
+
+- Go: `.go-version`.
+- Node.js: `devEngines` in `package.json`. pnpm installs it with the packages, so the shell has no `node` or `npm` of its own. Run `pnpm exec node`.
+- pnpm: `packageManager` in `package.json`.
+
+The Go and pnpm of nixpkgs only start these versions, so an old `flake.lock` does no harm, and nothing updates it. Without Nix, install the Go of `.go-version` and pnpm.
+
+In CI, `.github/actions/setup` installs Node.js and pnpm. Before CI builds the `main` of golyze, it switches to the Go release that golyze's `go.mod` names, so the tests with `main` and `pnpm run test:vsix` run with that one.
 
 - `pnpm run format`: Oxfmt, writes the files. CI runs `pnpm run format:check`.
 - `pnpm run lint`: Oxlint, which takes the types from tsrs.
@@ -27,7 +35,7 @@ The tests download VS Code into `.vscode-test` and open its windows. `VSCODE_VER
 - `optionalDependencies`: the tools that build, package and publish it.
 - `devDependencies`: everything else, for the tests, the linter and the type check.
 
-Renovate opens a pull request for a version that is three days old, as `renovate.json5` says. `pnpm-workspace.yaml` makes pnpm refuse a younger one, also when it is an indirect package. It also lists the packages whose install scripts do not run, and an install fails when another package has one. Renovate does not update `actions.lock`: when its pull request changes a `uses:` line, run `gh actions-lock` on its branch and commit the lockfile.
+Renovate opens a pull request for a version that is three days old, as `renovate.json5` says, also for Go, Node.js and pnpm. `pnpm-workspace.yaml` makes pnpm refuse a younger one, also when it is an indirect package. It also lists the packages whose install scripts do not run, and an install fails when another package has one. Renovate does not update `actions.lock`: when its pull request changes a `uses:` line, run `gh actions-lock` on its branch and commit the lockfile.
 
 ## Tests
 
@@ -57,7 +65,7 @@ Merging the release pull request, `chore(release): v<version>` from `release/nex
 3. It starts [publish.yaml](.github/workflows/publish.yaml), which builds the file from the tag, builds it again on other runners to compare the bytes, tests it on macOS and Linux, signs it and publishes it. The release and the tag cannot be changed afterwards.
 4. That starts [marketplace.yaml](.github/workflows/marketplace.yaml), which checks the signature of the file of the newest release, publishes it on the Marketplace and compares what the Marketplace then serves. `v0.0.1` stays on GitHub only.
 
-`package.json` holds the last version that was merged, and only the release pull request changes it. `0.0.x` goes up by a patch. A maintainer leaves `0.0.x` by setting `0.1.0` with `npm version --no-git-tag-version 0.1.0` in a pull request, whose merge releases that version.
+`package.json` holds the last version that was merged, and only the release pull request changes it. `0.0.x` goes up by a patch. A maintainer leaves `0.0.x` by setting `0.1.0` with `pnpm version --no-git-tag-version 0.1.0` in a pull request, whose merge releases that version.
 
 - **When publishing fails** for a passing reason, re-run the failed jobs, or wait for the next push to `main`, which starts it again.
 - **When the code is the cause**, fix it and release the next version. Delete the draft of the failed one only after the next version has its tag: a missing draft of the newest tag is created again.

@@ -46,18 +46,15 @@ jobs:
             exit 1
           fi
       # Whatever runs in this job can change the file that is published. So it
-      # does not use mise-action as the other workflows do, and leaves out the
-      # packages of the tests. `pnpm run` finds commands of packages before
-      # those of the runner, so one could stand in for git or node. pnpm links
-      # only those of the packages in package.json, which make the file anyway.
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version-file: mise.toml
-          package-manager-cache: false
-      - run: corepack pnpm install --frozen-lockfile --prod --ignore-scripts
+      # installs no Go, which only the tests need, and leaves out the packages of
+      # the tests. `pnpm run` finds commands of packages before those of the
+      # runner, so one could stand in for git or node. pnpm links only those of
+      # the packages in package.json, which make the file anyway.
+      - uses: $/.github/actions/setup
+      - run: pnpm install --frozen-lockfile --prod --ignore-scripts
       - id: build
         run: |
-          corepack pnpm run package
+          pnpm run package
           echo "sha256=$(sha256sum golyze.vsix | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7.0.2
         with:
@@ -83,8 +80,10 @@ jobs:
         with:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
-      - uses: jdx/mise-action@v5.6.2
+      - uses: $/.github/actions/setup
+      - uses: actions/setup-go@v7.1.0
         with:
+          go-version-file: .go-version
           cache: false
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Build it again and compare

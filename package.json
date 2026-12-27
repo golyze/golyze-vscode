@@ -71,10 +71,9 @@
     "build": "node esbuild.mjs",
     "pretest": "node esbuild.mjs && tsrs",
     "test": "node out/test/runTests.js",
-    "package": "TZ=UTC SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node node_modules/@vscode/vsce/vsce package --no-dependencies --out golyze.vsix",
+    "package": "node esbuild.mjs && TZ=UTC SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) node node_modules/@vscode/vsce/vsce package --no-dependencies --out golyze.vsix",
     "pretest:vsix": "tsrs",
-    "test:vsix": "node out/test/runVsix.js",
-    "vscode:prepublish": "node esbuild.mjs"
+    "test:vsix": "node out/test/runVsix.js"
   },
   "dependencies": {
     "vscode-languageclient": "12.0.0"
@@ -94,6 +93,13 @@
     "oxlint": "1.99.0",
     "tsrs": "7.1.0",
     "ws": "8.23.4"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.15.1",
+      "onFail": "download"
+    }
   },
   "packageManager": "pnpm@12.30.1+sha512.d097715d3b7b03933428fe0674dbcebd8feba73d08a05d9e0280138846b4aefecf56d8bf809fca0cd7e7362f28e16cb5fdd5fcd9effd5b44269da9895d4ac7a9"
 }
