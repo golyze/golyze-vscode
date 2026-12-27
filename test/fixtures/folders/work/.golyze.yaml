@@ -1,2 +1,3 @@
-extends:
-  - golyze:recommended
+# Only the rule that the tests look for, so that a release of golyze adds no finding.
+rules:
+  govet/printf: error
